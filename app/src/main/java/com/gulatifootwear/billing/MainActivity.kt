@@ -67,6 +67,7 @@ class MainActivity : AppCompatActivity() {
     private var customerPhone = ""
     private var editingInvoice: Invoice? = null
     private var currentScreen = "Dashboard"
+    private var currentBackAction: (() -> Unit)? = null
     private val money: (Double) -> String = { "₹" + String.format(Locale("en", "IN"), "%,.2f", it) }
 
     private val scanner = registerForActivityResult(ScanContractCompat()) { barcode ->
@@ -276,8 +277,9 @@ class MainActivity : AppCompatActivity() {
     private fun rounded(color: Int, radius: Float = 18f): GradientDrawable =
         GradientDrawable().apply { setColor(color); cornerRadius = radius; setStroke(1, Color.rgb(229, 235, 226)) }
 
-    private fun baseScreen(title: String) {
+    private fun baseScreen(title: String, backAction: () -> Unit = { showHome() }) {
         currentScreen = title
+        currentBackAction = backAction
         val drawer = DrawerLayout(this)
         drawerLayout = drawer
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(BG) }
@@ -294,7 +296,7 @@ class MainActivity : AppCompatActivity() {
         if (title != "Gulati Footwear") {
             header.addView(TextView(this).apply {
                 text = "‹"; textSize = 32f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
-                setPadding(4, 0, 14, 0); setOnClickListener { showHome() }
+                setPadding(4, 0, 14, 0); setOnClickListener { backAction() }
                 contentDescription = "Back"
             }, LinearLayout.LayoutParams(-2, -2))
         }
@@ -1311,7 +1313,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun hosieryFactoryScreen() {
-        baseScreen("Hosiery • Factory accounts")
+        baseScreen("Hosiery • Factory accounts", { hosieryAccountsScreen() })
         button("+ Add cloth factory", { addHosieryPartyDialog(true) })
         lifecycleScope.launch {
             val factories=withContext(Dispatchers.IO){dao.allHosieryFactories()}
@@ -1344,7 +1346,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun hosieryBuyerScreen() {
-        baseScreen("Hosiery • Wholesaler accounts")
+        baseScreen("Hosiery • Wholesaler accounts", { hosieryAccountsScreen() })
         button("+ Add hosiery wholesaler", { addHosieryPartyDialog(false) })
         lifecycleScope.launch {
             val buyers=withContext(Dispatchers.IO){dao.allHosieryBuyers()}
@@ -1378,18 +1380,25 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun hosieryEntryDialog(party:String,bill:Boolean,billTitle:String,paymentTitle:String,onSave:(Long,Double,String,String)->Unit) {
+    private fun hosieryEntryDialog(
+        party:String,bill:Boolean,billTitle:String,paymentTitle:String,
+        initialDate:Long? = null,initialAmount:Double? = null,initialNumber:String = "",initialNote:String = "",
+        onSave:(Long,Double,String,String)->Unit
+    ) {
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(20,8,20,4)}
         val fmt=SimpleDateFormat("dd-MM-yyyy",Locale.getDefault())
-        var selected=Calendar.getInstance().apply{set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)}
+        var selected=Calendar.getInstance().apply{
+            if(initialDate!=null) timeInMillis=initialDate
+            else { set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0) }
+        }
         val dateText=label("Date: "+fmt.format(selected.time),15f)
         panel.addView(Button(this).apply{text="Select date";setOnClickListener{
             DatePickerDialog(this@MainActivity,{_,y,m,d->selected=Calendar.getInstance().apply{set(y,m,d,0,0,0);set(Calendar.MILLISECOND,0)};dateText.text="Date: "+fmt.format(selected.time)},selected.get(Calendar.YEAR),selected.get(Calendar.MONTH),selected.get(Calendar.DAY_OF_MONTH)).show()
         }})
         panel.addView(dateText)
-        val amount=field(if(bill) "Bill amount (₹)" else "Amount received / paid (₹)","",InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
-        val number=field("Bill / invoice number (optional)")
-        val note=field("Note (optional)")
+        val amount=field(if(bill) "Bill amount (₹)" else "Amount received / paid (₹)",initialAmount?.toString() ?: "",InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val number=field("Bill / invoice number (optional)",initialNumber)
+        val note=field("Note (optional)",initialNote)
         panel.addView(amount);if(bill)panel.addView(number);panel.addView(note)
         val dlg=AlertDialog.Builder(this).setTitle((if(bill)billTitle else paymentTitle)+" • "+party).setView(panel).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create()
         dlg.setOnShowListener{dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
@@ -1401,28 +1410,58 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun hosieryFactoryLedger(f:HosieryFactory) {
-        baseScreen(f.name+" • Factory ledger")
+        baseScreen(f.name+" • Factory ledger", { hosieryFactoryScreen() })
         lifecycleScope.launch {
             val bills=withContext(Dispatchers.IO){dao.hosieryFactoryBills(f.id)}
             val payments=withContext(Dispatchers.IO){dao.hosieryFactoryPayments(f.id)}
             val total=bills.sumOf{it.amount};val paid=payments.sumOf{it.amount}
             statCard("BALANCE PAYABLE",money(total-paid),"Bills ${money(total)} • Paid ${money(paid)}")
             button("+ Add cloth bill",{hosieryFactoryEntry(f,true)},false);button("+ Record payment",{hosieryFactoryEntry(f,false)},false)
-            val rows=bills.map{Triple(it.billDate,"Cloth bill • "+it.billNumber.ifBlank{"Bill"},it.amount)}+payments.map{Triple(it.paymentDate,"Payment made",-it.amount)}
-            rows.sortedByDescending{it.first}.forEach{r->val c=card();c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(r.first)),12f));c.addView(label(r.second,15f));c.addView(label(if(r.third>=0)"Bill: ${money(r.third)}" else "Paid: ${money(-r.third)}",14f))}
+            bills.sortedByDescending{it.billDate}.forEach { bill ->
+                val c=card()
+                c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(bill.billDate)),12f))
+                c.addView(label("Cloth bill • "+bill.billNumber.ifBlank{"Bill"},15f))
+                c.addView(label("Bill: ${money(bill.amount)}",14f))
+                c.addView(label(bill.note,12f))
+                c.addView(Button(this@MainActivity).apply{text="Edit bill details";setOnClickListener{
+                    hosieryEntryDialog(f.name,true,"Edit cloth purchase bill","",bill.billDate,bill.amount,bill.billNumber,bill.note) { date,amount,no,note ->
+                        lifecycleScope.launch { withContext(Dispatchers.IO) { dao.updateHosieryFactoryBill(bill.copy(billDate=date,amount=amount,billNumber=no,note=note)) }; toast("Factory bill updated"); hosieryFactoryLedger(f) }
+                    }
+                }})
+            }
+            payments.sortedByDescending{it.paymentDate}.forEach { payment ->
+                val c=card()
+                c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(payment.paymentDate)),12f))
+                c.addView(label("Payment made",15f));c.addView(label("Paid: ${money(payment.amount)}",14f))
+            }
         }
     }
 
     private fun hosieryBuyerLedger(b:HosieryBuyer) {
-        baseScreen(b.name+" • Sales ledger")
+        baseScreen(b.name+" • Sales ledger", { hosieryBuyerScreen() })
         lifecycleScope.launch {
             val bills=withContext(Dispatchers.IO){dao.hosierySales(b.id)}
             val collections=withContext(Dispatchers.IO){dao.hosieryCollections(b.id)}
             val total=bills.sumOf{it.amount};val got=collections.sumOf{it.amount}
             statCard("BALANCE TO COLLECT",money(total-got),"Sales ${money(total)} • Collected ${money(got)}")
             button("+ Add sales bill",{hosieryBuyerEntry(b,true)},false);button("+ Record collection",{hosieryBuyerEntry(b,false)},false)
-            val rows=bills.map{Triple(it.billDate,"Sales bill • "+it.billNumber.ifBlank{"Bill"},it.amount)}+collections.map{Triple(it.collectionDate,"Money collected",-it.amount)}
-            rows.sortedByDescending{it.first}.forEach{r->val c=card();c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(r.first)),12f));c.addView(label(r.second,15f));c.addView(label(if(r.third>=0)"Bill: ${money(r.third)}" else "Received: ${money(-r.third)}",14f))}
+            bills.sortedByDescending{it.billDate}.forEach { bill ->
+                val c=card()
+                c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(bill.billDate)),12f))
+                c.addView(label("Sales bill • "+bill.billNumber.ifBlank{"Bill"},15f))
+                c.addView(label("Bill: ${money(bill.amount)}",14f))
+                c.addView(label(bill.note,12f))
+                c.addView(Button(this@MainActivity).apply{text="Edit bill details";setOnClickListener{
+                    hosieryEntryDialog(b.name,true,"Edit hosiery sales bill","",bill.billDate,bill.amount,bill.billNumber,bill.note) { date,amount,no,note ->
+                        lifecycleScope.launch { withContext(Dispatchers.IO) { dao.updateHosierySale(bill.copy(billDate=date,amount=amount,billNumber=no,note=note)) }; toast("Sales bill updated"); hosieryBuyerLedger(b) }
+                    }
+                }})
+            }
+            collections.sortedByDescending{it.collectionDate}.forEach { collection ->
+                val c=card()
+                c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(collection.collectionDate)),12f))
+                c.addView(label("Money collected",15f));c.addView(label("Received: ${money(collection.amount)}",14f))
+            }
         }
     }
 
@@ -1708,7 +1747,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onBackPressed() {
-        if (currentScreen != "Gulati Footwear") showHome() else super.onBackPressed()
+        if (currentScreen != "Gulati Footwear") {
+            currentBackAction?.invoke() ?: showHome()
+        } else super.onBackPressed()
     }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
