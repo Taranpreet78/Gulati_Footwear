@@ -65,6 +65,19 @@ data class WholesalerPurchase(@PrimaryKey(autoGenerate = true) val id: Long = 0,
 @Entity(tableName = "wholesaler_payments", indices = [Index("wholesalerId"), Index("paymentDate")])
 data class WholesalerPayment(@PrimaryKey(autoGenerate = true) val id: Long = 0, val wholesalerId: Long, val paymentDate: Long, val amount: Double, val note: String = "")
 
+@Entity(tableName = "hosiery_factories")
+data class HosieryFactory(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val phone: String = "", val note: String = "")
+@Entity(tableName = "hosiery_factory_bills", indices = [Index("factoryId"), Index("billDate")])
+data class HosieryFactoryBill(@PrimaryKey(autoGenerate = true) val id: Long = 0, val factoryId: Long, val billDate: Long, val amount: Double, val billNumber: String = "", val note: String = "")
+@Entity(tableName = "hosiery_factory_payments", indices = [Index("factoryId"), Index("paymentDate")])
+data class HosieryFactoryPayment(@PrimaryKey(autoGenerate = true) val id: Long = 0, val factoryId: Long, val paymentDate: Long, val amount: Double, val note: String = "")
+@Entity(tableName = "hosiery_buyers")
+data class HosieryBuyer(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val phone: String = "", val note: String = "")
+@Entity(tableName = "hosiery_sales", indices = [Index("buyerId"), Index("billDate")])
+data class HosierySale(@PrimaryKey(autoGenerate = true) val id: Long = 0, val buyerId: Long, val billDate: Long, val amount: Double, val billNumber: String = "", val note: String = "")
+@Entity(tableName = "hosiery_collections", indices = [Index("buyerId"), Index("collectionDate")])
+data class HosieryCollection(@PrimaryKey(autoGenerate = true) val id: Long = 0, val buyerId: Long, val collectionDate: Long, val amount: Double, val note: String = "")
+
 @Dao
 interface ShopDao {
     @Query("SELECT * FROM products WHERE barcode = :barcode LIMIT 1")
@@ -163,6 +176,39 @@ interface ShopDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun restoreWholesalerPurchases(items: List<WholesalerPurchase>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun restoreWholesalerPayments(items: List<WholesalerPayment>)
 
+    @Query("SELECT * FROM hosiery_factories ORDER BY name COLLATE NOCASE") suspend fun allHosieryFactories(): List<HosieryFactory>
+    @Insert suspend fun addHosieryFactory(item: HosieryFactory): Long
+    @Insert suspend fun addHosieryFactoryBill(item: HosieryFactoryBill): Long
+    @Insert suspend fun addHosieryFactoryPayment(item: HosieryFactoryPayment): Long
+    @Query("SELECT * FROM hosiery_factory_bills WHERE factoryId = :id ORDER BY billDate DESC, id DESC") suspend fun hosieryFactoryBills(id: Long): List<HosieryFactoryBill>
+    @Query("SELECT * FROM hosiery_factory_payments WHERE factoryId = :id ORDER BY paymentDate DESC, id DESC") suspend fun hosieryFactoryPayments(id: Long): List<HosieryFactoryPayment>
+    @Query("SELECT COALESCE(SUM(amount),0) FROM hosiery_factory_bills WHERE factoryId = :id") suspend fun hosieryFactoryBilled(id: Long): Double
+    @Query("SELECT COALESCE(SUM(amount),0) FROM hosiery_factory_payments WHERE factoryId = :id") suspend fun hosieryFactoryPaid(id: Long): Double
+    @Query("SELECT COALESCE(SUM(amount),0) FROM hosiery_factory_bills") suspend fun totalHosieryFactoryBills(): Double
+    @Query("SELECT COALESCE(SUM(amount),0) FROM hosiery_factory_payments") suspend fun totalHosieryFactoryPayments(): Double
+    @Query("SELECT * FROM hosiery_buyers ORDER BY name COLLATE NOCASE") suspend fun allHosieryBuyers(): List<HosieryBuyer>
+    @Insert suspend fun addHosieryBuyer(item: HosieryBuyer): Long
+    @Insert suspend fun addHosierySale(item: HosierySale): Long
+    @Insert suspend fun addHosieryCollection(item: HosieryCollection): Long
+    @Query("SELECT * FROM hosiery_sales WHERE buyerId = :id ORDER BY billDate DESC, id DESC") suspend fun hosierySales(id: Long): List<HosierySale>
+    @Query("SELECT * FROM hosiery_collections WHERE buyerId = :id ORDER BY collectionDate DESC, id DESC") suspend fun hosieryCollections(id: Long): List<HosieryCollection>
+    @Query("SELECT COALESCE(SUM(amount),0) FROM hosiery_sales WHERE buyerId = :id") suspend fun hosieryBuyerBilled(id: Long): Double
+    @Query("SELECT COALESCE(SUM(amount),0) FROM hosiery_collections WHERE buyerId = :id") suspend fun hosieryBuyerCollected(id: Long): Double
+    @Query("SELECT COALESCE(SUM(amount),0) FROM hosiery_sales") suspend fun totalHosierySales(): Double
+    @Query("SELECT COALESCE(SUM(amount),0) FROM hosiery_collections") suspend fun totalHosieryCollections(): Double
+    @Query("DELETE FROM hosiery_factory_bills") suspend fun deleteAllHosieryFactoryBills()
+    @Query("DELETE FROM hosiery_factory_payments") suspend fun deleteAllHosieryFactoryPayments()
+    @Query("DELETE FROM hosiery_factories") suspend fun deleteAllHosieryFactories()
+    @Query("DELETE FROM hosiery_sales") suspend fun deleteAllHosierySales()
+    @Query("DELETE FROM hosiery_collections") suspend fun deleteAllHosieryCollections()
+    @Query("DELETE FROM hosiery_buyers") suspend fun deleteAllHosieryBuyers()
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun restoreHosieryFactories(items: List<HosieryFactory>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun restoreHosieryFactoryBills(items: List<HosieryFactoryBill>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun restoreHosieryFactoryPayments(items: List<HosieryFactoryPayment>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun restoreHosieryBuyers(items: List<HosieryBuyer>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun restoreHosierySales(items: List<HosierySale>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun restoreHosieryCollections(items: List<HosieryCollection>)
+
     @Query("DELETE FROM invoice_items")
     suspend fun deleteAllInvoiceItems()
 
@@ -188,11 +234,13 @@ interface ShopDao {
     suspend fun restoreExpenses(items: List<ShopExpense>)
 
     @Transaction
-    suspend fun replaceAllData(products: List<Product>, invoices: List<Invoice>, items: List<InvoiceItem>, expenses: List<ShopExpense>, wholesalers: List<Wholesaler> = emptyList(), purchases: List<WholesalerPurchase> = emptyList(), payments: List<WholesalerPayment> = emptyList()) {
+    suspend fun replaceAllData(products: List<Product>, invoices: List<Invoice>, items: List<InvoiceItem>, expenses: List<ShopExpense>, wholesalers: List<Wholesaler> = emptyList(), purchases: List<WholesalerPurchase> = emptyList(), payments: List<WholesalerPayment> = emptyList(), factories: List<HosieryFactory> = emptyList(), factoryBills: List<HosieryFactoryBill> = emptyList(), factoryPayments: List<HosieryFactoryPayment> = emptyList(), buyers: List<HosieryBuyer> = emptyList(), sales: List<HosierySale> = emptyList(), collections: List<HosieryCollection> = emptyList()) {
         deleteAllInvoiceItems()
         deleteAllInvoices()
         deleteAllExpenses()
         deleteAllWholesalerPurchases(); deleteAllWholesalerPayments(); deleteAllWholesalers()
+        deleteAllHosieryFactoryBills(); deleteAllHosieryFactoryPayments(); deleteAllHosieryFactories()
+        deleteAllHosierySales(); deleteAllHosieryCollections(); deleteAllHosieryBuyers()
         deleteAllProducts()
         if (products.isNotEmpty()) restoreProducts(products)
         if (invoices.isNotEmpty()) restoreInvoices(invoices)
@@ -201,10 +249,16 @@ interface ShopDao {
         if (wholesalers.isNotEmpty()) restoreWholesalers(wholesalers)
         if (purchases.isNotEmpty()) restoreWholesalerPurchases(purchases)
         if (payments.isNotEmpty()) restoreWholesalerPayments(payments)
+        if (factories.isNotEmpty()) restoreHosieryFactories(factories)
+        if (factoryBills.isNotEmpty()) restoreHosieryFactoryBills(factoryBills)
+        if (factoryPayments.isNotEmpty()) restoreHosieryFactoryPayments(factoryPayments)
+        if (buyers.isNotEmpty()) restoreHosieryBuyers(buyers)
+        if (sales.isNotEmpty()) restoreHosierySales(sales)
+        if (collections.isNotEmpty()) restoreHosieryCollections(collections)
     }
 }
 
-@Database(entities = [Product::class, Invoice::class, InvoiceItem::class, ShopExpense::class, Wholesaler::class, WholesalerPurchase::class, WholesalerPayment::class], version = 5, exportSchema = false)
+@Database(entities = [Product::class, Invoice::class, InvoiceItem::class, ShopExpense::class, Wholesaler::class, WholesalerPurchase::class, WholesalerPayment::class, HosieryFactory::class, HosieryFactoryBill::class, HosieryFactoryPayment::class, HosieryBuyer::class, HosierySale::class, HosieryCollection::class], version = 6, exportSchema = false)
 abstract class ShopDatabase : RoomDatabase() {
     abstract fun dao(): ShopDao
 
@@ -249,11 +303,29 @@ abstract class ShopDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE wholesaler_purchases ADD COLUMN photoPathsJson TEXT NOT NULL DEFAULT '[]'")
             }
         }
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS hosiery_factories (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, phone TEXT NOT NULL, note TEXT NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS hosiery_factory_bills (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, factoryId INTEGER NOT NULL, billDate INTEGER NOT NULL, amount REAL NOT NULL, billNumber TEXT NOT NULL, note TEXT NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_hosiery_factory_bills_factoryId ON hosiery_factory_bills(factoryId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_hosiery_factory_bills_billDate ON hosiery_factory_bills(billDate)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS hosiery_factory_payments (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, factoryId INTEGER NOT NULL, paymentDate INTEGER NOT NULL, amount REAL NOT NULL, note TEXT NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_hosiery_factory_payments_factoryId ON hosiery_factory_payments(factoryId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_hosiery_factory_payments_paymentDate ON hosiery_factory_payments(paymentDate)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS hosiery_buyers (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, phone TEXT NOT NULL, note TEXT NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS hosiery_sales (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, buyerId INTEGER NOT NULL, billDate INTEGER NOT NULL, amount REAL NOT NULL, billNumber TEXT NOT NULL, note TEXT NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_hosiery_sales_buyerId ON hosiery_sales(buyerId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_hosiery_sales_billDate ON hosiery_sales(billDate)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS hosiery_collections (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, buyerId INTEGER NOT NULL, collectionDate INTEGER NOT NULL, amount REAL NOT NULL, note TEXT NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_hosiery_collections_buyerId ON hosiery_collections(buyerId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_hosiery_collections_collectionDate ON hosiery_collections(collectionDate)")
+            }
+        }
         fun get(context: Context): ShopDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext, ShopDatabase::class.java, "gulati_footwear.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { INSTANCE = it }
             }
     }
 }
