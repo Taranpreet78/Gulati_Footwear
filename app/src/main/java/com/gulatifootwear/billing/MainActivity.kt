@@ -1284,8 +1284,8 @@ class MainActivity : AppCompatActivity() {
             val factoryPaid = withContext(Dispatchers.IO) { dao.totalHosieryFactoryPayments() }
             val sales = withContext(Dispatchers.IO) { dao.totalHosierySales() }
             val collected = withContext(Dispatchers.IO) { dao.totalHosieryCollections() }
-            statCard("TOTAL PAYABLE TO CLOTH FACTORIES", money(factoryBills-factoryPaid), "Bills \${money(factoryBills)} • Paid \${money(factoryPaid)}")
-            statCard("TOTAL RECEIVABLE FROM HOSIERY WHOLESALERS", money(sales-collected), "Sales \${money(sales)} • Collected \${money(collected)}")
+            statCard("TOTAL PAYABLE TO CLOTH FACTORIES", money(factoryBills-factoryPaid), "Bills ${money(factoryBills)} • Paid ${money(factoryPaid)}")
+            statCard("TOTAL RECEIVABLE FROM HOSIERY WHOLESALERS", money(sales-collected), "Sales ${money(sales)} • Collected ${money(collected)}")
         }
         button("🏭  Factory accounts • Cloth purchases", { hosieryFactoryScreen() })
         button("🧦  Wholesaler accounts • Finished-product sales", { hosieryBuyerScreen() })
@@ -1317,14 +1317,14 @@ class MainActivity : AppCompatActivity() {
             val factories=withContext(Dispatchers.IO){dao.allHosieryFactories()}
             val billed=withContext(Dispatchers.IO){dao.totalHosieryFactoryBills()}
             val paid=withContext(Dispatchers.IO){dao.totalHosieryFactoryPayments()}
-            statCard("TOTAL BALANCE PAYABLE TO FACTORIES",money(billed-paid),"Cloth bills \${money(billed)} • Payments made \${money(paid)}")
+            statCard("TOTAL BALANCE PAYABLE TO FACTORIES",money(billed-paid),"Cloth bills ${money(billed)} • Payments made ${money(paid)}")
             if(factories.isEmpty()) body.addView(label("No factories added yet."))
             factories.forEach { f ->
                 val b=withContext(Dispatchers.IO){dao.hosieryFactoryBilled(f.id)}
                 val p=withContext(Dispatchers.IO){dao.hosieryFactoryPaid(f.id)}
                 val c=card(); c.addView(label(f.name,18f))
                 if(f.phone.isNotBlank()) c.addView(label("Phone: "+f.phone,13f))
-                c.addView(label("Cloth bills: \${money(b)}\\nPaid: \${money(p)}\\nBalance payable: \${money(b-p)}",15f))
+                c.addView(label("Cloth bills: ${money(b)}\nPaid: ${money(p)}\nBalance payable: ${money(b-p)}",15f))
                 val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
                 row.addView(Button(this@MainActivity).apply{text="Add cloth bill";setOnClickListener{hosieryFactoryEntry(f,true)}})
                 row.addView(Button(this@MainActivity).apply{text="Record payment";setOnClickListener{hosieryFactoryEntry(f,false)}})
@@ -1350,14 +1350,14 @@ class MainActivity : AppCompatActivity() {
             val buyers=withContext(Dispatchers.IO){dao.allHosieryBuyers()}
             val billed=withContext(Dispatchers.IO){dao.totalHosierySales()}
             val got=withContext(Dispatchers.IO){dao.totalHosieryCollections()}
-            statCard("TOTAL MONEY TO COLLECT",money(billed-got),"Sales bills \${money(billed)} • Collected \${money(got)}")
+            statCard("TOTAL MONEY TO COLLECT",money(billed-got),"Sales bills ${money(billed)} • Collected ${money(got)}")
             if(buyers.isEmpty()) body.addView(label("No hosiery wholesalers added yet."))
             buyers.forEach { b ->
                 val sales=withContext(Dispatchers.IO){dao.hosieryBuyerBilled(b.id)}
                 val gotMoney=withContext(Dispatchers.IO){dao.hosieryBuyerCollected(b.id)}
                 val c=card(); c.addView(label(b.name,18f))
                 if(b.phone.isNotBlank()) c.addView(label("Phone: "+b.phone,13f))
-                c.addView(label("Sales bills: \${money(sales)}\\nMoney collected: \${money(gotMoney)}\\nBalance receivable: \${money(sales-gotMoney)}",15f))
+                c.addView(label("Sales bills: ${money(sales)}\nMoney collected: ${money(gotMoney)}\nBalance receivable: ${money(sales-gotMoney)}",15f))
                 val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
                 row.addView(Button(this@MainActivity).apply{text="Add sales bill";setOnClickListener{hosieryBuyerEntry(b,true)}})
                 row.addView(Button(this@MainActivity).apply{text="Record collection";setOnClickListener{hosieryBuyerEntry(b,false)}})
@@ -1404,10 +1404,10 @@ class MainActivity : AppCompatActivity() {
             val bills=withContext(Dispatchers.IO){dao.hosieryFactoryBills(f.id)}
             val payments=withContext(Dispatchers.IO){dao.hosieryFactoryPayments(f.id)}
             val total=bills.sumOf{it.amount};val paid=payments.sumOf{it.amount}
-            statCard("BALANCE PAYABLE",money(total-paid),"Bills \${money(total)} • Paid \${money(paid)}")
+            statCard("BALANCE PAYABLE",money(total-paid),"Bills ${money(total)} • Paid ${money(paid)}")
             button("+ Add cloth bill",{hosieryFactoryEntry(f,true)},false);button("+ Record payment",{hosieryFactoryEntry(f,false)},false)
             val rows=bills.map{Triple(it.billDate,"Cloth bill • "+it.billNumber.ifBlank{"Bill"},it.amount)}+payments.map{Triple(it.paymentDate,"Payment made",-it.amount)}
-            rows.sortedByDescending{it.first}.forEach{r->val c=card();c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(r.first)),12f));c.addView(label(r.second,15f));c.addView(label(if(r.third>=0)"Bill: \${money(r.third)}" else "Paid: \${money(-r.third)}",14f))}
+            rows.sortedByDescending{it.first}.forEach{r->val c=card();c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(r.first)),12f));c.addView(label(r.second,15f));c.addView(label(if(r.third>=0)"Bill: ${money(r.third)}" else "Paid: ${money(-r.third)}",14f))}
         }
     }
 
@@ -1417,10 +1417,10 @@ class MainActivity : AppCompatActivity() {
             val bills=withContext(Dispatchers.IO){dao.hosierySales(b.id)}
             val collections=withContext(Dispatchers.IO){dao.hosieryCollections(b.id)}
             val total=bills.sumOf{it.amount};val got=collections.sumOf{it.amount}
-            statCard("BALANCE TO COLLECT",money(total-got),"Sales \${money(total)} • Collected \${money(got)}")
+            statCard("BALANCE TO COLLECT",money(total-got),"Sales ${money(total)} • Collected ${money(got)}")
             button("+ Add sales bill",{hosieryBuyerEntry(b,true)},false);button("+ Record collection",{hosieryBuyerEntry(b,false)},false)
             val rows=bills.map{Triple(it.billDate,"Sales bill • "+it.billNumber.ifBlank{"Bill"},it.amount)}+collections.map{Triple(it.collectionDate,"Money collected",-it.amount)}
-            rows.sortedByDescending{it.first}.forEach{r->val c=card();c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(r.first)),12f));c.addView(label(r.second,15f));c.addView(label(if(r.third>=0)"Bill: \${money(r.third)}" else "Received: \${money(-r.third)}",14f))}
+            rows.sortedByDescending{it.first}.forEach{r->val c=card();c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(r.first)),12f));c.addView(label(r.second,15f));c.addView(label(if(r.third>=0)"Bill: ${money(r.third)}" else "Received: ${money(-r.third)}",14f))}
         }
     }
 
