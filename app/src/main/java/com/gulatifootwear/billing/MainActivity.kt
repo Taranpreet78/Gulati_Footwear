@@ -338,6 +338,7 @@ class MainActivity : AppCompatActivity() {
             "▥   Profit & loss" to { analyticsScreen("Today") },
             "＋   Add shop expense" to { addExpenseDialog() },
             "♙   Wholesaler accounts" to { wholesalerScreen() },
+            "🧶   Hosiery business accounts" to { hosieryAccountsScreen() },
             "⇧   Database backup & restore" to { backupScreen() },
             "ⓘ   Shop details" to { shopDetails() }
         )
@@ -1275,6 +1276,154 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+
+    private fun hosieryAccountsScreen() {
+        baseScreen("Hosiery business accounts")
+        lifecycleScope.launch {
+            val factoryBills = withContext(Dispatchers.IO) { dao.totalHosieryFactoryBills() }
+            val factoryPaid = withContext(Dispatchers.IO) { dao.totalHosieryFactoryPayments() }
+            val sales = withContext(Dispatchers.IO) { dao.totalHosierySales() }
+            val collected = withContext(Dispatchers.IO) { dao.totalHosieryCollections() }
+            statCard("TOTAL PAYABLE TO CLOTH FACTORIES", money(factoryBills-factoryPaid), "Bills \${money(factoryBills)} • Paid \${money(factoryPaid)}")
+            statCard("TOTAL RECEIVABLE FROM HOSIERY WHOLESALERS", money(sales-collected), "Sales \${money(sales)} • Collected \${money(collected)}")
+        }
+        button("🏭  Factory accounts • Cloth purchases", { hosieryFactoryScreen() })
+        button("🧦  Wholesaler accounts • Finished-product sales", { hosieryBuyerScreen() })
+        body.addView(label("These accounts are separate from the footwear wholesaler accounts.", 12f))
+    }
+
+    private fun addHosieryPartyDialog(factory: Boolean) {
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20,8,20,4) }
+        val name = field(if(factory) "Factory name" else "Hosiery wholesaler name")
+        val phone = field("Phone number (optional)", "", InputType.TYPE_CLASS_PHONE)
+        val note = field("Address / note (optional)")
+        panel.addView(name); panel.addView(phone); panel.addView(note)
+        val dialog = AlertDialog.Builder(this).setTitle(if(factory) "Add cloth factory" else "Add hosiery wholesaler").setView(panel).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create()
+        dialog.setOnShowListener { dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val n=name.text.toString().trim()
+            if(n.isEmpty()){name.error="Enter name";return@setOnClickListener}
+            lifecycleScope.launch { withContext(Dispatchers.IO) {
+                if(factory) dao.addHosieryFactory(HosieryFactory(name=n,phone=phone.text.toString().trim(),note=note.text.toString().trim()))
+                else dao.addHosieryBuyer(HosieryBuyer(name=n,phone=phone.text.toString().trim(),note=note.text.toString().trim()))
+            }; dialog.dismiss(); if(factory) hosieryFactoryScreen() else hosieryBuyerScreen() }
+        } }
+        dialog.show()
+    }
+
+    private fun hosieryFactoryScreen() {
+        baseScreen("Hosiery • Factory accounts")
+        button("+ Add cloth factory", { addHosieryPartyDialog(true) })
+        lifecycleScope.launch {
+            val factories=withContext(Dispatchers.IO){dao.allHosieryFactories()}
+            val billed=withContext(Dispatchers.IO){dao.totalHosieryFactoryBills()}
+            val paid=withContext(Dispatchers.IO){dao.totalHosieryFactoryPayments()}
+            statCard("TOTAL BALANCE PAYABLE TO FACTORIES",money(billed-paid),"Cloth bills \${money(billed)} • Payments made \${money(paid)}")
+            if(factories.isEmpty()) body.addView(label("No factories added yet."))
+            factories.forEach { f ->
+                val b=withContext(Dispatchers.IO){dao.hosieryFactoryBilled(f.id)}
+                val p=withContext(Dispatchers.IO){dao.hosieryFactoryPaid(f.id)}
+                val c=card(); c.addView(label(f.name,18f))
+                if(f.phone.isNotBlank()) c.addView(label("Phone: "+f.phone,13f))
+                c.addView(label("Cloth bills: \${money(b)}\\nPaid: \${money(p)}\\nBalance payable: \${money(b-p)}",15f))
+                val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
+                row.addView(Button(this@MainActivity).apply{text="Add cloth bill";setOnClickListener{hosieryFactoryEntry(f,true)}})
+                row.addView(Button(this@MainActivity).apply{text="Record payment";setOnClickListener{hosieryFactoryEntry(f,false)}})
+                row.addView(Button(this@MainActivity).apply{text="Ledger";setOnClickListener{hosieryFactoryLedger(f)}})
+                c.addView(row)
+            }
+        }
+    }
+
+    private fun hosieryFactoryEntry(f:HosieryFactory,bill:Boolean) {
+        hosieryEntryDialog(f.name,bill,"Cloth purchase bill","Payment made to factory") { date,amount,no,note ->
+            lifecycleScope.launch { withContext(Dispatchers.IO) {
+                if(bill) dao.addHosieryFactoryBill(HosieryFactoryBill(factoryId=f.id,billDate=date,amount=amount,billNumber=no,note=note))
+                else dao.addHosieryFactoryPayment(HosieryFactoryPayment(factoryId=f.id,paymentDate=date,amount=amount,note=note))
+            }; toast(if(bill) "Factory bill saved" else "Factory payment recorded"); hosieryFactoryScreen() }
+        }
+    }
+
+    private fun hosieryBuyerScreen() {
+        baseScreen("Hosiery • Wholesaler accounts")
+        button("+ Add hosiery wholesaler", { addHosieryPartyDialog(false) })
+        lifecycleScope.launch {
+            val buyers=withContext(Dispatchers.IO){dao.allHosieryBuyers()}
+            val billed=withContext(Dispatchers.IO){dao.totalHosierySales()}
+            val got=withContext(Dispatchers.IO){dao.totalHosieryCollections()}
+            statCard("TOTAL MONEY TO COLLECT",money(billed-got),"Sales bills \${money(billed)} • Collected \${money(got)}")
+            if(buyers.isEmpty()) body.addView(label("No hosiery wholesalers added yet."))
+            buyers.forEach { b ->
+                val sales=withContext(Dispatchers.IO){dao.hosieryBuyerBilled(b.id)}
+                val gotMoney=withContext(Dispatchers.IO){dao.hosieryBuyerCollected(b.id)}
+                val c=card(); c.addView(label(b.name,18f))
+                if(b.phone.isNotBlank()) c.addView(label("Phone: "+b.phone,13f))
+                c.addView(label("Sales bills: \${money(sales)}\\nMoney collected: \${money(gotMoney)}\\nBalance receivable: \${money(sales-gotMoney)}",15f))
+                val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
+                row.addView(Button(this@MainActivity).apply{text="Add sales bill";setOnClickListener{hosieryBuyerEntry(b,true)}})
+                row.addView(Button(this@MainActivity).apply{text="Record collection";setOnClickListener{hosieryBuyerEntry(b,false)}})
+                row.addView(Button(this@MainActivity).apply{text="Ledger";setOnClickListener{hosieryBuyerLedger(b)}})
+                c.addView(row)
+            }
+        }
+    }
+
+    private fun hosieryBuyerEntry(b:HosieryBuyer,bill:Boolean) {
+        hosieryEntryDialog(b.name,bill,"Finished-product sales bill","Money received from wholesaler") { date,amount,no,note ->
+            lifecycleScope.launch { withContext(Dispatchers.IO) {
+                if(bill) dao.addHosierySale(HosierySale(buyerId=b.id,billDate=date,amount=amount,billNumber=no,note=note))
+                else dao.addHosieryCollection(HosieryCollection(buyerId=b.id,collectionDate=date,amount=amount,note=note))
+            }; toast(if(bill) "Sales bill saved" else "Collection recorded"); hosieryBuyerScreen() }
+        }
+    }
+
+    private fun hosieryEntryDialog(party:String,bill:Boolean,billTitle:String,paymentTitle:String,onSave:(Long,Double,String,String)->Unit) {
+        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(20,8,20,4)}
+        val fmt=SimpleDateFormat("dd-MM-yyyy",Locale.getDefault())
+        var selected=Calendar.getInstance().apply{set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)}
+        val dateText=label("Date: "+fmt.format(selected.time),15f)
+        panel.addView(Button(this).apply{text="Select date";setOnClickListener{
+            DatePickerDialog(this@MainActivity,{_,y,m,d->selected=Calendar.getInstance().apply{set(y,m,d,0,0,0);set(Calendar.MILLISECOND,0)};dateText.text="Date: "+fmt.format(selected.time)},selected.get(Calendar.YEAR),selected.get(Calendar.MONTH),selected.get(Calendar.DAY_OF_MONTH)).show()
+        }})
+        panel.addView(dateText)
+        val amount=field(if(bill) "Bill amount (₹)" else "Amount received / paid (₹)","",InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val number=field("Bill / invoice number (optional)")
+        val note=field("Note (optional)")
+        panel.addView(amount);if(bill)panel.addView(number);panel.addView(note)
+        val dlg=AlertDialog.Builder(this).setTitle((if(bill)billTitle else paymentTitle)+" • "+party).setView(panel).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create()
+        dlg.setOnShowListener{dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+            val v=amount.text.toString().toDoubleOrNull()
+            if(v==null||v<=0){amount.error="Enter a valid amount";return@setOnClickListener}
+            dlg.dismiss();onSave(selected.timeInMillis,v,number.text.toString().trim(),note.text.toString().trim())
+        }}
+        dlg.show()
+    }
+
+    private fun hosieryFactoryLedger(f:HosieryFactory) {
+        baseScreen(f.name+" • Factory ledger")
+        lifecycleScope.launch {
+            val bills=withContext(Dispatchers.IO){dao.hosieryFactoryBills(f.id)}
+            val payments=withContext(Dispatchers.IO){dao.hosieryFactoryPayments(f.id)}
+            val total=bills.sumOf{it.amount};val paid=payments.sumOf{it.amount}
+            statCard("BALANCE PAYABLE",money(total-paid),"Bills \${money(total)} • Paid \${money(paid)}")
+            button("+ Add cloth bill",{hosieryFactoryEntry(f,true)},false);button("+ Record payment",{hosieryFactoryEntry(f,false)},false)
+            val rows=bills.map{Triple(it.billDate,"Cloth bill • "+it.billNumber.ifBlank{"Bill"},it.amount)}+payments.map{Triple(it.paymentDate,"Payment made",-it.amount)}
+            rows.sortedByDescending{it.first}.forEach{r->val c=card();c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(r.first)),12f));c.addView(label(r.second,15f));c.addView(label(if(r.third>=0)"Bill: \${money(r.third)}" else "Paid: \${money(-r.third)}",14f))}
+        }
+    }
+
+    private fun hosieryBuyerLedger(b:HosieryBuyer) {
+        baseScreen(b.name+" • Sales ledger")
+        lifecycleScope.launch {
+            val bills=withContext(Dispatchers.IO){dao.hosierySales(b.id)}
+            val collections=withContext(Dispatchers.IO){dao.hosieryCollections(b.id)}
+            val total=bills.sumOf{it.amount};val got=collections.sumOf{it.amount}
+            statCard("BALANCE TO COLLECT",money(total-got),"Sales \${money(total)} • Collected \${money(got)}")
+            button("+ Add sales bill",{hosieryBuyerEntry(b,true)},false);button("+ Record collection",{hosieryBuyerEntry(b,false)},false)
+            val rows=bills.map{Triple(it.billDate,"Sales bill • "+it.billNumber.ifBlank{"Bill"},it.amount)}+collections.map{Triple(it.collectionDate,"Money collected",-it.amount)}
+            rows.sortedByDescending{it.first}.forEach{r->val c=card();c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(r.first)),12f));c.addView(label(r.second,15f));c.addView(label(if(r.third>=0)"Bill: \${money(r.third)}" else "Received: \${money(-r.third)}",14f))}
+        }
+    }
+
     private fun backupScreen() {
         baseScreen("Database backup")
         body.addView(label("Choose a date range. The backup includes current product inventory and bills, bill items and expenses from the selected dates.", 13f))
@@ -1330,6 +1479,19 @@ class MainActivity : AppCompatActivity() {
                             put(JSONObject().put("id",purchase.id).put("wholesalerId",purchase.wholesalerId).put("purchaseDate",purchase.purchaseDate).put("billAmount",purchase.billAmount).put("billNumber",purchase.billNumber).put("note",purchase.note).put("photoFiles",files))
                         } })
                         json.put("wholesalerPayments", JSONArray().apply { supplierPayments.forEach { put(JSONObject().put("id",it.id).put("wholesalerId",it.wholesalerId).put("paymentDate",it.paymentDate).put("amount",it.amount).put("note",it.note)) } })
+                        val factories = dao.allHosieryFactories()
+                        val factoryBills = factories.flatMap { dao.hosieryFactoryBills(it.id) }
+                        val factoryPayments = factories.flatMap { dao.hosieryFactoryPayments(it.id) }
+                        val hosieryBuyers = dao.allHosieryBuyers()
+                        val hosierySales = hosieryBuyers.flatMap { dao.hosierySales(it.id) }
+                        val hosieryCollections = hosieryBuyers.flatMap { dao.hosieryCollections(it.id) }
+                        json.put("hosieryFactories", JSONArray().apply { factories.forEach { put(JSONObject().put("id",it.id).put("name",it.name).put("phone",it.phone).put("note",it.note)) } })
+                        json.put("hosieryFactoryBills", JSONArray().apply { factoryBills.forEach { put(JSONObject().put("id",it.id).put("factoryId",it.factoryId).put("billDate",it.billDate).put("amount",it.amount).put("billNumber",it.billNumber).put("note",it.note)) } })
+                        json.put("hosieryFactoryPayments", JSONArray().apply { factoryPayments.forEach { put(JSONObject().put("id",it.id).put("factoryId",it.factoryId).put("paymentDate",it.paymentDate).put("amount",it.amount).put("note",it.note)) } })
+                        json.put("hosieryBuyers", JSONArray().apply { hosieryBuyers.forEach { put(JSONObject().put("id",it.id).put("name",it.name).put("phone",it.phone).put("note",it.note)) } })
+                        json.put("hosierySales", JSONArray().apply { hosierySales.forEach { put(JSONObject().put("id",it.id).put("buyerId",it.buyerId).put("billDate",it.billDate).put("amount",it.amount).put("billNumber",it.billNumber).put("note",it.note)) } })
+                        json.put("hosieryCollections", JSONArray().apply { hosieryCollections.forEach { put(JSONObject().put("id",it.id).put("buyerId",it.buyerId).put("collectionDate",it.collectionDate).put("amount",it.amount).put("note",it.note)) } })
+
                         val dir = File(cacheDir, "backups").apply { mkdirs() }
                         val out = File(dir, "Gulati_Backup_${fmt.format(from.time)}_to_${fmt.format(to.time)}.zip")
                         ZipOutputStream(FileOutputStream(out)).use { z ->
@@ -1406,7 +1568,10 @@ class MainActivity : AppCompatActivity() {
                     val counts = intArrayOf(json.getJSONArray("products").length(), json.getJSONArray("invoices").length(),
                         json.optJSONArray("invoiceItems")?.length() ?: 0, json.optJSONArray("expenses")?.length() ?: 0,
                         json.optJSONArray("wholesalers")?.length() ?: 0, json.optJSONArray("wholesalerPurchases")?.length() ?: 0,
-                        json.optJSONArray("wholesalerPayments")?.length() ?: 0)
+                        json.optJSONArray("wholesalerPayments")?.length() ?: 0,
+                        json.optJSONArray("hosieryFactories")?.length() ?: 0, json.optJSONArray("hosieryFactoryBills")?.length() ?: 0,
+                        json.optJSONArray("hosieryFactoryPayments")?.length() ?: 0, json.optJSONArray("hosieryBuyers")?.length() ?: 0,
+                        json.optJSONArray("hosierySales")?.length() ?: 0, json.optJSONArray("hosieryCollections")?.length() ?: 0)
                     Triple(json, entries, counts)
                 }
                 val json = parsed.first
@@ -1414,6 +1579,8 @@ class MainActivity : AppCompatActivity() {
                 AlertDialog.Builder(this@MainActivity).setTitle("Replace current data?")
                     .setMessage("Products: " + counts[0] + "\nBills: " + counts[1] + "\nBill items: " + counts[2] + "\nExpenses: " + counts[3] +
                         "\nWholesalers: " + counts[4] + "\nSupplier purchase bills: " + counts[5] + "\nSupplier payments: " + counts[6] +
+                        "\nHosiery factories: " + counts[7] + "\nFactory cloth bills: " + counts[8] + "\nFactory payments: " + counts[9] +
+                        "\nHosiery wholesalers: " + counts[10] + "\nHosiery sales bills: " + counts[11] + "\nMoney collections: " + counts[12] +
                         "\n\nRestoring replaces the current data. Please make a backup of current data first.")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Restore") { _, _ ->
@@ -1504,7 +1671,26 @@ class MainActivity : AppCompatActivity() {
                                         val x = paymentArray.getJSONObject(i)
                                         supplierPayments.add(WholesalerPayment(id=x.getLong("id"), wholesalerId=x.getLong("wholesalerId"), paymentDate=x.getLong("paymentDate"), amount=x.optDouble("amount",0.0), note=x.optString("note","")))
                                     }
-                                    dao.replaceAllData(products, invoices, items, expenses, wholesalers, supplierPurchases, supplierPayments)
+
+                                    val factories = ArrayList<HosieryFactory>()
+                                    val factoryArray = json.optJSONArray("hosieryFactories") ?: JSONArray()
+                                    for (i in 0 until factoryArray.length()) { val x=factoryArray.getJSONObject(i); factories.add(HosieryFactory(id=x.getLong("id"),name=x.getString("name"),phone=x.optString("phone",""),note=x.optString("note",""))) }
+                                    val factoryBills = ArrayList<HosieryFactoryBill>()
+                                    val factoryBillArray = json.optJSONArray("hosieryFactoryBills") ?: JSONArray()
+                                    for (i in 0 until factoryBillArray.length()) { val x=factoryBillArray.getJSONObject(i); factoryBills.add(HosieryFactoryBill(id=x.getLong("id"),factoryId=x.getLong("factoryId"),billDate=x.getLong("billDate"),amount=x.optDouble("amount",0.0),billNumber=x.optString("billNumber",""),note=x.optString("note",""))) }
+                                    val factoryPayments = ArrayList<HosieryFactoryPayment>()
+                                    val factoryPaymentArray = json.optJSONArray("hosieryFactoryPayments") ?: JSONArray()
+                                    for (i in 0 until factoryPaymentArray.length()) { val x=factoryPaymentArray.getJSONObject(i); factoryPayments.add(HosieryFactoryPayment(id=x.getLong("id"),factoryId=x.getLong("factoryId"),paymentDate=x.getLong("paymentDate"),amount=x.optDouble("amount",0.0),note=x.optString("note",""))) }
+                                    val buyers = ArrayList<HosieryBuyer>()
+                                    val buyerArray = json.optJSONArray("hosieryBuyers") ?: JSONArray()
+                                    for (i in 0 until buyerArray.length()) { val x=buyerArray.getJSONObject(i); buyers.add(HosieryBuyer(id=x.getLong("id"),name=x.getString("name"),phone=x.optString("phone",""),note=x.optString("note",""))) }
+                                    val sales = ArrayList<HosierySale>()
+                                    val salesArray = json.optJSONArray("hosierySales") ?: JSONArray()
+                                    for (i in 0 until salesArray.length()) { val x=salesArray.getJSONObject(i); sales.add(HosierySale(id=x.getLong("id"),buyerId=x.getLong("buyerId"),billDate=x.getLong("billDate"),amount=x.optDouble("amount",0.0),billNumber=x.optString("billNumber",""),note=x.optString("note",""))) }
+                                    val collections = ArrayList<HosieryCollection>()
+                                    val collectionArray = json.optJSONArray("hosieryCollections") ?: JSONArray()
+                                    for (i in 0 until collectionArray.length()) { val x=collectionArray.getJSONObject(i); collections.add(HosieryCollection(id=x.getLong("id"),buyerId=x.getLong("buyerId"),collectionDate=x.getLong("collectionDate"),amount=x.optDouble("amount",0.0),note=x.optString("note",""))) }
+                                    dao.replaceAllData(products, invoices, items, expenses, wholesalers, supplierPurchases, supplierPayments, factories, factoryBills, factoryPayments, buyers, sales, collections)
                                 }
                                 toast("Backup restored successfully")
                                 showHome()
