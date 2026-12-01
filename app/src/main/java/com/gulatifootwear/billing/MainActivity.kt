@@ -1350,7 +1350,9 @@ class MainActivity : AppCompatActivity() {
             val buyers=withContext(Dispatchers.IO){dao.allHosieryBuyers()}
             val billed=withContext(Dispatchers.IO){dao.totalHosierySales()}
             val got=withContext(Dispatchers.IO){dao.totalHosieryCollections()}
-            statCard("TOTAL MONEY TO COLLECT",money(billed-got),"Sales bills ${money(billed)} • Collected ${money(got)}")
+            statCard("TOTAL SALES AMOUNT",money(billed),"All hosiery sales bills")
+            statCard("TOTAL MONEY COLLECTED",money(got),"Payments received from hosiery wholesalers")
+            statCard("TOTAL MONEY TO COLLECT",money(billed-got),"Sales amount minus collected amount")
             if(buyers.isEmpty()) body.addView(label("No hosiery wholesalers added yet."))
             buyers.forEach { b ->
                 val sales=withContext(Dispatchers.IO){dao.hosieryBuyerBilled(b.id)}
