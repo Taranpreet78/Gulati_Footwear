@@ -179,6 +179,7 @@ interface ShopDao {
     @Query("SELECT * FROM hosiery_factories ORDER BY name COLLATE NOCASE") suspend fun allHosieryFactories(): List<HosieryFactory>
     @Insert suspend fun addHosieryFactory(item: HosieryFactory): Long
     @Insert suspend fun addHosieryFactoryBill(item: HosieryFactoryBill): Long
+    @Update suspend fun updateHosieryFactoryBill(item: HosieryFactoryBill)
     @Insert suspend fun addHosieryFactoryPayment(item: HosieryFactoryPayment): Long
     @Query("SELECT * FROM hosiery_factory_bills WHERE factoryId = :id ORDER BY billDate DESC, id DESC") suspend fun hosieryFactoryBills(id: Long): List<HosieryFactoryBill>
     @Query("SELECT * FROM hosiery_factory_payments WHERE factoryId = :id ORDER BY paymentDate DESC, id DESC") suspend fun hosieryFactoryPayments(id: Long): List<HosieryFactoryPayment>
@@ -189,6 +190,7 @@ interface ShopDao {
     @Query("SELECT * FROM hosiery_buyers ORDER BY name COLLATE NOCASE") suspend fun allHosieryBuyers(): List<HosieryBuyer>
     @Insert suspend fun addHosieryBuyer(item: HosieryBuyer): Long
     @Insert suspend fun addHosierySale(item: HosierySale): Long
+    @Update suspend fun updateHosierySale(item: HosierySale)
     @Insert suspend fun addHosieryCollection(item: HosieryCollection): Long
     @Query("SELECT * FROM hosiery_sales WHERE buyerId = :id ORDER BY billDate DESC, id DESC") suspend fun hosierySales(id: Long): List<HosierySale>
     @Query("SELECT * FROM hosiery_collections WHERE buyerId = :id ORDER BY collectionDate DESC, id DESC") suspend fun hosieryCollections(id: Long): List<HosieryCollection>
