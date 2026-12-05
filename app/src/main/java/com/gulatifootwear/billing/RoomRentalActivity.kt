@@ -199,7 +199,64 @@ class RoomRentalActivity : AppCompatActivity() {
         button("Edit tenant details"){tenantDialog(room,t)}
         button("Tenant moved out"){AlertDialog.Builder(this@RoomRentalActivity).setMessage("Close this tenancy and keep its history?").setNegativeButton("Cancel",null).setPositiveButton("Continue"){_,_->DatePickerDialog(this@RoomRentalActivity,{_,y,m,d->val end=Calendar.getInstance().apply{set(y,m,d,12,0,0)}.timeInMillis;lifecycleScope.launch(Dispatchers.IO){dao.updateRoomTenant(t.copy(active=false,endDate=end));withContext(Dispatchers.Main){showRooms()}}},Calendar.getInstance().get(Calendar.YEAR),Calendar.getInstance().get(Calendar.MONTH),Calendar.getInstance().get(Calendar.DAY_OF_MONTH)).show()}.show()}
     } }
-    private fun rentPayment(t:RoomTenant){val a=field("Amount received ₹","",true);val box=LinearLayout(this).apply{orientation=1;addView(a)};AlertDialog.Builder(this).setTitle("Rent payment").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->val v=a.text.toString().toDoubleOrNull()?:0.0;if(v>0)lifecycleScope.launch(Dispatchers.IO){dao.addRentPayment(RentPayment(tenantId=t.id,paymentDate=System.currentTimeMillis(),amount=v));withContext(Dispatchers.Main){tenantAccountRefresh(t)}}}.show()}
+    private fun rentPayment(t:RoomTenant){
+        val amount=field("Amount received ₹","",true)
+        val modes=listOf("Cash","UPI","Bank transfer","Cheque","Other")
+        val mode=Spinner(this).apply {
+            adapter=ArrayAdapter(this@RoomRentalActivity,android.R.layout.simple_spinner_item,modes).also {
+                it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+            }
+        }
+        var paymentDate=Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY,12); set(Calendar.MINUTE,0); set(Calendar.SECOND,0); set(Calendar.MILLISECOND,0)
+        }.timeInMillis
+        val dateButton=Button(this).apply {
+            text="Payment date: "+fmt.format(Date(paymentDate))
+            setOnClickListener {
+                val c=Calendar.getInstance().apply { timeInMillis=paymentDate }
+                DatePickerDialog(this@RoomRentalActivity,{_,year,month,day->
+                    paymentDate=Calendar.getInstance().apply {
+                        set(year,month,day,12,0,0); set(Calendar.MILLISECOND,0)
+                    }.timeInMillis
+                    text="Payment date: "+fmt.format(Date(paymentDate))
+                },c.get(Calendar.YEAR),c.get(Calendar.MONTH),c.get(Calendar.DAY_OF_MONTH)).show()
+            }
+        }
+        val reference=field("Transaction ID / cheque number (optional)")
+        val remarks=field("Remarks / other details (optional)")
+        val box=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            setPadding(12,4,12,4)
+            addView(label("Payment amount"))
+            addView(amount)
+            addView(label("Payment date"))
+            addView(dateButton)
+            addView(label("Payment method"))
+            addView(mode)
+            addView(label("Reference number"))
+            addView(reference)
+            addView(label("Remarks"))
+            addView(remarks)
+        }
+        AlertDialog.Builder(this).setTitle("Rent payment").setView(ScrollView(this).apply{addView(box)})
+            .setNegativeButton("Cancel",null)
+            .setPositiveButton("Save"){_,_->
+                val value=amount.text.toString().toDoubleOrNull()?:0.0
+                if(value<=0){
+                    Toast.makeText(this,"Enter a valid payment amount",Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                val details=buildList {
+                    add("Mode: "+mode.selectedItem.toString())
+                    if(reference.text.toString().isNotBlank()) add("Reference: "+reference.text.toString().trim())
+                    if(remarks.text.toString().isNotBlank()) add("Remarks: "+remarks.text.toString().trim())
+                }.joinToString(" • ")
+                lifecycleScope.launch(Dispatchers.IO){
+                    dao.addRentPayment(RentPayment(tenantId=t.id,paymentDate=paymentDate,amount=value,note=details))
+                    withContext(Dispatchers.Main){tenantAccountRefresh(t)}
+                }
+            }.show()
+    }
     private fun electricityBill(t:RoomTenant){val p=field("Previous meter reading","",true);val c=field("Current meter reading","",true);val manual=field("Manual bill amount ₹ (optional)","",true);val box=LinearLayout(this).apply{orientation=1;addView(p);addView(c);addView(manual)};AlertDialog.Builder(this).setTitle("Electricity bill • ₹10/unit").setView(box).setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->val prev=p.text.toString().toDoubleOrNull()?:0.0;val curr=c.text.toString().toDoubleOrNull()?:0.0;val m=manual.text.toString().toDoubleOrNull();if(m==null&&(p.text.isBlank()||c.text.isBlank()||curr<prev)){Toast.makeText(this,"Enter valid meter readings or manual amount",Toast.LENGTH_LONG).show();return@setPositiveButton};val units=(curr-prev).coerceAtLeast(0.0);val amount=m?:units*10;lifecycleScope.launch(Dispatchers.IO){dao.addRentalElectricityBill(RentalElectricityBill(tenantId=t.id,billDate=System.currentTimeMillis(),previousReading=prev,currentReading=curr,units=units,amount=amount,manualAmount=m!=null));withContext(Dispatchers.Main){tenantAccountRefresh(t)}}}.show()}
     private fun electricityPayment(b:RentalElectricityBill){val a=field("Amount received ₹","",true);AlertDialog.Builder(this).setTitle("Electricity payment").setView(a).setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->val v=a.text.toString().toDoubleOrNull()?:0.0;if(v>0)lifecycleScope.launch(Dispatchers.IO){dao.addRentalElectricityPayment(RentalElectricityPayment(billId=b.id,paymentDate=System.currentTimeMillis(),amount=v));val t=dao.roomTenant(b.tenantId);withContext(Dispatchers.Main){if(t!=null)tenantAccountRefresh(t)else showRooms()}}}.show()}
     private fun tenantAccountRefresh(t:RoomTenant){lifecycleScope.launch{val room=withContext(Dispatchers.IO){dao.allRentalRooms().firstOrNull{r->dao.tenantsForRoom(r.id).any{it.id==t.id}}};if(room!=null)tenantAccount(room,t)else showRooms()}}
