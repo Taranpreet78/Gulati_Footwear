@@ -113,7 +113,7 @@ class RoomRentalActivity : AppCompatActivity() {
             tableRow(listOf(period,money(t.monthlyRent),money(paid),money(due)))
         }
         tableRow(listOf("TOTAL","","",money(pending.sumOf { it.second })),true)
-        val horizontal=HorizontalScrollView(this).apply { isFillViewport=true; addView(table,HorizontalScrollView.LayoutParams(600,-2)) }
+        val horizontal=HorizontalScrollView(this).apply { isFillViewport=true; addView(table,android.view.ViewGroup.LayoutParams(600,-2)) }
         body.addView(horizontal,LinearLayout.LayoutParams(-1,-2))
     }
     private fun showRooms() { lifecycleScope.launch {
