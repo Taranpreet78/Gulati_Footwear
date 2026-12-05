@@ -75,10 +75,19 @@ class RoomRentalActivity : AppCompatActivity() {
                 card.addView(label("Electricity pending: "+money((bills.sumOf{it.amount}-ep).coerceAtLeast(0.0))))
                 card.addView(Button(this).apply { text="Open tenant account"; setOnClickListener { tenantAccount(room,t) } })
             }
+            val previous=allTenants.filter { it.roomId==room.id && !it.active }
+            if(previous.isNotEmpty()) card.addView(Button(this).apply { text="Previous tenants ("+previous.size+")"; setOnClickListener { tenantHistory(room,previous) } })
             card.addView(Button(this).apply { text="Rename room"; setOnClickListener { roomDialog(room) } })
             body.addView(card,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=10 })
         }
     } }
+    private fun tenantHistory(room:RentalRoom, list:List<RoomTenant>) {
+        screen(room.roomName+" • Previous tenants"){showRooms()}
+        list.forEach { t ->
+            body.addView(label(t.name+" • "+t.phone+"\nJoined: "+fmt.format(Date(t.startDate))+"\nLeft: "+(t.endDate?.let{fmt.format(Date(it))} ?: "—")+"\nMonthly rent: "+money(t.monthlyRent)))
+            button("Open previous tenant ledger") { tenantAccount(room,t) }
+        }
+    }
     private fun roomDialog(old: RentalRoom?=null) {
         val e=field("Room name / number",old?.roomName ?: "")
         AlertDialog.Builder(this).setTitle(if(old==null) "Add room" else "Rename room").setView(e).setNegativeButton("Cancel",null).setPositiveButton("Save") { _,_ ->
