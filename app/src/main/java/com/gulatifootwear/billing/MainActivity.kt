@@ -1478,7 +1478,8 @@ class MainActivity : AppCompatActivity() {
         val includePhotos = CheckBox(this).apply { text = "Include product/item photos in ZIP backup"; isChecked = true }
         val includePdfs = CheckBox(this).apply { text = "Include existing bill PDFs in ZIP backup"; isChecked = true }
         val includeSupplierPhotos = CheckBox(this).apply { text = "Include wholesaler purchase bill photos"; isChecked = true }
-        body.addView(label("Backup attachments", 14f)); body.addView(includePhotos); body.addView(includePdfs); body.addView(includeSupplierPhotos)
+        val includeRentalPhotos = CheckBox(this).apply { text = "Include room tenant ID-proof photos"; isChecked = true }
+        body.addView(label("Backup attachments", 14f)); body.addView(includePhotos); body.addView(includePdfs); body.addView(includeSupplierPhotos); body.addView(includeRentalPhotos)
         fun pick(initial: java.util.Calendar, update: (java.util.Calendar) -> Unit) {
             DatePickerDialog(this, { _, y, m, d ->
                 val chosen = java.util.Calendar.getInstance().apply { set(y, m, d, 0, 0, 0); set(java.util.Calendar.MILLISECOND, 0) }
@@ -1499,6 +1500,7 @@ class MainActivity : AppCompatActivity() {
             val savePhotos = includePhotos.isChecked
             val savePdfs = includePdfs.isChecked
             val saveSupplierPhotos = includeSupplierPhotos.isChecked
+            val saveRentalPhotos = includeRentalPhotos.isChecked
             lifecycleScope.launch {
                 try {
                     val file = withContext(Dispatchers.IO) {
@@ -1535,6 +1537,18 @@ class MainActivity : AppCompatActivity() {
                         json.put("hosierySales", JSONArray().apply { hosierySales.forEach { put(JSONObject().put("id",it.id).put("buyerId",it.buyerId).put("billDate",it.billDate).put("amount",it.amount).put("billNumber",it.billNumber).put("note",it.note)) } })
                         json.put("hosieryCollections", JSONArray().apply { hosieryCollections.forEach { put(JSONObject().put("id",it.id).put("buyerId",it.buyerId).put("collectionDate",it.collectionDate).put("amount",it.amount).put("note",it.note)) } })
 
+
+                        val rentalRooms = dao.allRentalRooms()
+                        val rentalTenants = rentalRooms.flatMap { dao.tenantsForRoom(it.id) }
+                        val rentalRentPayments = rentalTenants.flatMap { dao.rentPayments(it.id) }
+                        val rentalBills = rentalTenants.flatMap { dao.rentalElectricityBills(it.id) }
+                        val rentalPowerPayments = rentalBills.flatMap { dao.rentalElectricityPayments(it.id) }
+                        json.put("rentalRooms", JSONArray().apply { rentalRooms.forEach { put(JSONObject().put("id",it.id).put("roomName",it.roomName).put("createdAt",it.createdAt)) } })
+                        json.put("roomTenants", JSONArray().apply { rentalTenants.forEach { t -> put(JSONObject().put("id",t.id).put("roomId",t.roomId).put("name",t.name).put("phone",t.phone).put("address",t.address).put("monthlyRent",t.monthlyRent).put("persons",t.persons).put("startDate",t.startDate).put("endDate",t.endDate ?: JSONObject.NULL).put("notes",t.notes).put("active",t.active).put("idProofFile",if(saveRentalPhotos && !t.idProofPath.isNullOrBlank() && File(t.idProofPath).isFile) "rental_id_proofs/tenant_${t.id}.jpg" else "")) } })
+                        json.put("rentPayments", JSONArray().apply { rentalRentPayments.forEach { put(JSONObject().put("id",it.id).put("tenantId",it.tenantId).put("paymentDate",it.paymentDate).put("amount",it.amount).put("note",it.note)) } })
+                        json.put("rentalElectricityBills", JSONArray().apply { rentalBills.forEach { b -> put(JSONObject().put("id",b.id).put("tenantId",b.tenantId).put("billDate",b.billDate).put("previousReading",b.previousReading).put("currentReading",b.currentReading).put("units",b.units).put("amount",b.amount).put("manualAmount",b.manualAmount).put("note",b.note)) } })
+                        json.put("rentalElectricityPayments", JSONArray().apply { rentalPowerPayments.forEach { put(JSONObject().put("id",it.id).put("billId",it.billId).put("paymentDate",it.paymentDate).put("amount",it.amount).put("note",it.note)) } })
+
                         val dir = File(cacheDir, "backups").apply { mkdirs() }
                         val out = File(dir, "Gulati_Backup_${fmt.format(from.time)}_to_${fmt.format(to.time)}.zip")
                         ZipOutputStream(FileOutputStream(out)).use { z ->
@@ -1557,6 +1571,14 @@ class MainActivity : AppCompatActivity() {
                                         z.putNextEntry(java.util.zip.ZipEntry("supplier_bill_photos/purchase_${purchase.id}_${i + 1}.jpg"))
                                         photo.inputStream().use { it.copyTo(z) }; z.closeEntry()
                                     }
+                                }
+                            }
+
+                            if (saveRentalPhotos) rentalTenants.forEach { tenant ->
+                                val photo = tenant.idProofPath?.let { File(it) }
+                                if (photo != null && photo.isFile) {
+                                    z.putNextEntry(java.util.zip.ZipEntry("rental_id_proofs/tenant_${tenant.id}.jpg"))
+                                    photo.inputStream().use { it.copyTo(z) }; z.closeEntry()
                                 }
                             }
                             if (savePdfs) invoices.forEach { invoice ->
@@ -1596,7 +1618,7 @@ class MainActivity : AppCompatActivity() {
                             val entry = zip.nextEntry ?: break
                             if (!entry.isDirectory) {
                                 val name = entry.name
-                                if (name == "backup.json" || (name.startsWith("product_images/") && name.endsWith(".jpg")) || (name.startsWith("invoice_pdfs/") && name.endsWith(".pdf")) || (name.startsWith("supplier_bill_photos/") && name.endsWith(".jpg"))) {
+                                if (name == "backup.json" || (name.startsWith("product_images/") && name.endsWith(".jpg")) || (name.startsWith("invoice_pdfs/") && name.endsWith(".pdf")) || (name.startsWith("supplier_bill_photos/") && name.endsWith(".jpg")) || (name.startsWith("rental_id_proofs/") && name.endsWith(".jpg"))) {
                                     val bytes = zip.readBytes()
                                     totalBytes += bytes.size
                                     require(totalBytes <= 150L * 1024L * 1024L) { "Backup exceeds 150 MB" }
@@ -1733,7 +1755,30 @@ class MainActivity : AppCompatActivity() {
                                     val collections = ArrayList<HosieryCollection>()
                                     val collectionArray = json.optJSONArray("hosieryCollections") ?: JSONArray()
                                     for (i in 0 until collectionArray.length()) { val x=collectionArray.getJSONObject(i); collections.add(HosieryCollection(id=x.getLong("id"),buyerId=x.getLong("buyerId"),collectionDate=x.getLong("collectionDate"),amount=x.optDouble("amount",0.0),note=x.optString("note",""))) }
-                                    dao.replaceAllData(products, invoices, items, expenses, wholesalers, supplierPurchases, supplierPayments, factories, factoryBills, factoryPayments, buyers, sales, collections)
+
+                                    val rentalRooms = ArrayList<RentalRoom>()
+                                    val rentalRoomArray = json.optJSONArray("rentalRooms") ?: JSONArray()
+                                    for (i in 0 until rentalRoomArray.length()) { val x=rentalRoomArray.getJSONObject(i); rentalRooms.add(RentalRoom(id=x.getLong("id"),roomName=x.getString("roomName"),createdAt=x.optLong("createdAt",System.currentTimeMillis()))) }
+                                    val roomTenants = ArrayList<RoomTenant>()
+                                    val tenantArray = json.optJSONArray("roomTenants") ?: JSONArray()
+                                    val proofDir = File(filesDir,"rental_id_proofs").apply { mkdirs() }
+                                    for (i in 0 until tenantArray.length()) {
+                                        val x=tenantArray.getJSONObject(i); val tid=x.getLong("id")
+                                        val proofName=x.optString("idProofFile",""); val proofBytes=if(proofName.isNotBlank()) parsed.second[proofName] else null
+                                        val proofPath=if(proofBytes!=null && proofBytes.isNotEmpty()) { val target=File(proofDir,"restored_tenant_${tid}.jpg"); FileOutputStream(target).use{it.write(proofBytes)}; target.absolutePath } else null
+                                        roomTenants.add(RoomTenant(id=tid,roomId=x.getLong("roomId"),name=x.getString("name"),phone=x.optString("phone",""),address=x.optString("address",""),idProofPath=proofPath,monthlyRent=x.optDouble("monthlyRent",0.0),persons=x.optInt("persons",1),startDate=x.getLong("startDate"),endDate=if(x.isNull("endDate")) null else x.optLong("endDate"),notes=x.optString("notes",""),active=x.optBoolean("active",true)))
+                                    }
+                                    val rentPayments=ArrayList<RentPayment>()
+                                    val rentArray=json.optJSONArray("rentPayments") ?: JSONArray()
+                                    for(i in 0 until rentArray.length()){val x=rentArray.getJSONObject(i);rentPayments.add(RentPayment(id=x.getLong("id"),tenantId=x.getLong("tenantId"),paymentDate=x.getLong("paymentDate"),amount=x.optDouble("amount",0.0),note=x.optString("note","")))}
+                                    val rentalBills=ArrayList<RentalElectricityBill>()
+                                    val rentalBillArray=json.optJSONArray("rentalElectricityBills") ?: JSONArray()
+                                    for(i in 0 until rentalBillArray.length()){val x=rentalBillArray.getJSONObject(i);rentalBills.add(RentalElectricityBill(id=x.getLong("id"),tenantId=x.getLong("tenantId"),billDate=x.getLong("billDate"),previousReading=x.optDouble("previousReading",0.0),currentReading=x.optDouble("currentReading",0.0),units=x.optDouble("units",0.0),amount=x.optDouble("amount",0.0),manualAmount=x.optBoolean("manualAmount",false),note=x.optString("note","")))}
+                                    val rentalPowerPayments=ArrayList<RentalElectricityPayment>()
+                                    val rentalPowerArray=json.optJSONArray("rentalElectricityPayments") ?: JSONArray()
+                                    for(i in 0 until rentalPowerArray.length()){val x=rentalPowerArray.getJSONObject(i);rentalPowerPayments.add(RentalElectricityPayment(id=x.getLong("id"),billId=x.getLong("billId"),paymentDate=x.getLong("paymentDate"),amount=x.optDouble("amount",0.0),note=x.optString("note","")))}
+
+                                    dao.replaceAllData(products, invoices, items, expenses, wholesalers, supplierPurchases, supplierPayments, factories, factoryBills, factoryPayments, buyers, sales, collections, rentalRooms, roomTenants, rentPayments, rentalBills, rentalPowerPayments)
                                 }
                                 toast("Backup restored successfully")
                                 showHome()
