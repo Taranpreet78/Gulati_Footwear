@@ -1480,7 +1480,7 @@ class MainActivity : AppCompatActivity() {
             }
             cellRow(listOf("Date","Narration","Debit (₹)","Credit (₹)","Balance (₹)"),true)
             var running=0.0
-            cellRow(listOf("01.04.2026","Opening Balance","—","—",money(running)))
+            cellRow(listOf(SimpleDateFormat("dd.MM.yyyy",Locale.getDefault()).format(Date(sortedEntries.firstOrNull()?.first ?: System.currentTimeMillis())),"Opening Balance","—","—",money(running)))
             sortedEntries.forEach { entry ->
                 if(entry.third) running+=entry.second.second else running-=entry.second.second
                 cellRow(listOf(
@@ -1563,7 +1563,7 @@ class MainActivity : AppCompatActivity() {
                 y+=23f
             }
             startPage()
-            drawRow("01.04.2026","Opening Balance","—","—","0.00")
+            drawRow(dateFormat.format(Date(entries.firstOrNull()?.first ?: System.currentTimeMillis())),"Opening Balance","—","—","0.00")
             var running=0.0
             entries.forEach { entry ->
                 if(entry.third) running+=entry.second.second else running-=entry.second.second
@@ -1584,7 +1584,7 @@ class MainActivity : AppCompatActivity() {
             y+=18f
             c.drawText("Closing Balance: ${money(closingBalance)}",pageWidth-margin-280f,y,Paint(bold))
             finishPage()
-            val folder=File(getExternalFilesDir(android.os.Environment.DIRECTORY_DOCUMENTS),"HosieryLedger").apply{mkdirs()}
+            val folder=File(cacheDir,"invoices").apply{mkdirs()}
             val out=File(folder,"${buyer.name.replace(Regex("[^A-Za-z0-9_-]"),"_")}_Ledger_${System.currentTimeMillis()}.pdf")
             FileOutputStream(out).use { pdf.writeTo(it) }
             pdf.close()
