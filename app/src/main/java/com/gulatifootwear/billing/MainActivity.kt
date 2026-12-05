@@ -1442,6 +1442,7 @@ class MainActivity : AppCompatActivity() {
     private fun hosieryBuyerLedger(b:HosieryBuyer) {
         baseScreen(b.name+" • Sales ledger", { hosieryBuyerScreen() })
         lifecycleScope.launch {
+            try {
             val bills=withContext(Dispatchers.IO){dao.hosierySales(b.id)}
             val collections=withContext(Dispatchers.IO){dao.hosieryCollections(b.id)}
             val total=bills.sumOf{it.amount}
@@ -1502,6 +1503,10 @@ class MainActivity : AppCompatActivity() {
             button("⬇  Download ledger summary PDF", {
                 createHosieryBuyerLedgerPdf(b, sortedEntries, total, got, closing)
             }, false)
+            } catch (e: Exception) {
+                android.util.Log.e("HosieryLedger", "Unable to open wholesaler ledger", e)
+                toast("Unable to open ledger: ${e.message ?: "Unknown error"}")
+            }
         }
     }
 
