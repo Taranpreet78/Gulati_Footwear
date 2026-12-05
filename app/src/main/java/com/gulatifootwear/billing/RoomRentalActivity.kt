@@ -49,8 +49,8 @@ class RoomRentalActivity : AppCompatActivity() {
 
     private fun rentAccrued(t: RoomTenant, asOf: Long = System.currentTimeMillis()): Double {
         val end=minOf(asOf,t.endDate ?: asOf); if(end<t.startDate) return 0.0
-        val c=Calendar.getInstance().apply { timeInMillis=t.startDate }; var cycles=0
-        while(true) { val n=(c.clone() as Calendar).apply { add(Calendar.MONTH,1) }; if(n.timeInMillis>end) break; c.timeInMillis=n.timeInMillis; cycles++; if(cycles>1200) break }
+        val base=Calendar.getInstance().apply { timeInMillis=t.startDate }; var cycles=0; var month=1
+        while(month<=1200) { val due=(base.clone() as Calendar).apply { add(Calendar.MONTH,month) }; if(due.timeInMillis>end) break; cycles=month; month++ }
         return cycles*t.monthlyRent
     }
     private fun showRooms() { lifecycleScope.launch {
