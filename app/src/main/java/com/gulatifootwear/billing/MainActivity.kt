@@ -341,6 +341,7 @@ class MainActivity : AppCompatActivity() {
             "＋   Add shop expense" to { addExpenseDialog() },
             "♙   Wholesaler accounts" to { wholesalerScreen() },
             "🧶   Hosiery business accounts" to { hosieryAccountsScreen() },
+            "🏠   Room Rental Management" to { startActivity(Intent(this, RoomRentalActivity::class.java)) },
             "⇧   Database backup & restore" to { backupScreen() },
             "ⓘ   Shop details" to { shopDetails() }
         )
@@ -411,6 +412,7 @@ class MainActivity : AppCompatActivity() {
         button("▤  Bill history", { historyScreen() }, false)
         button("▥  Profit & loss dashboard", { analyticsScreen("Today") }, false)
         button("＋  Add shop expense", { addExpenseDialog() }, false)
+        button("🏠  Room Rental Management", { startActivity(Intent(this, RoomRentalActivity::class.java)) }, false)
         button("✉  Database backup & restore", { backupScreen() }, false)
         val info = card()
         info.addView(label("SHOP DETAILS", 12f))
