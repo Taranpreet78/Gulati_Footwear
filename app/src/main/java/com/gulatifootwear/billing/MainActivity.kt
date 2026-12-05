@@ -1443,66 +1443,143 @@ class MainActivity : AppCompatActivity() {
         baseScreen(b.name+" • Sales ledger", { hosieryBuyerScreen() })
         lifecycleScope.launch {
             try {
-            val bills=withContext(Dispatchers.IO){dao.hosierySales(b.id)}
-            val collections=withContext(Dispatchers.IO){dao.hosieryCollections(b.id)}
-            val total=bills.sumOf{it.amount}
-            val got=collections.sumOf{it.amount}
-            val closing=total-got
-            statCard("BALANCE TO COLLECT",money(closing),"Sales ${money(total)} • Collected ${money(got)}")
-            button("+ Add sales bill",{hosieryBuyerEntry(b,true)},false)
-            button("+ Record collection",{hosieryBuyerEntry(b,false)},false)
+                val bills=withContext(Dispatchers.IO){dao.hosierySales(b.id)}
+                val collections=withContext(Dispatchers.IO){dao.hosieryCollections(b.id)}
+                val total=bills.sumOf{it.amount}
+                val got=collections.sumOf{it.amount}
+                val closing=total-got
+                val dateFormat=SimpleDateFormat("dd.MM.yyyy",Locale.getDefault())
+                val sortedEntries = (bills.map { Triple(it.billDate, Pair("Sales bill • "+it.billNumber.ifBlank{"Bill"}, it.amount), true) } +
+                    collections.map { Triple(it.collectionDate, Pair("Record collection", it.amount), false) })
+                    .sortedWith(compareBy<Triple<Long, Pair<String, Double>, Boolean>> { it.first }.thenBy { if(it.third) 0 else 1 })
 
-            val entries = mutableListOf<Triple<Long, Pair<String, Double>, Boolean>>()
-            bills.forEach { entries.add(Triple(it.billDate, Pair("Sales bill • "+it.billNumber.ifBlank{"Bill"}, it.amount), true)) }
-            collections.forEach { entries.add(Triple(it.collectionDate, Pair("Record collection", it.amount), false)) }
-            val sortedEntries = entries.sortedWith(compareBy<Triple<Long, Pair<String, Double>, Boolean>> { it.first }.thenBy { if(it.third) 0 else 1 })
-            body.addView(label("ACCOUNT LEDGER",17f))
-            body.addView(label("Debit = sales bills  •  Credit = collections",12f))
-            val horizontal = HorizontalScrollView(this@MainActivity).apply { isHorizontalScrollBarEnabled=true }
-            val table = LinearLayout(this@MainActivity).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(Color.WHITE) }
-            val widths = listOf(104,230,125,125,135)
-            fun cellRow(values:List<String>, header:Boolean=false) {
-                val row=LinearLayout(this@MainActivity).apply { orientation=LinearLayout.HORIZONTAL }
-                values.forEachIndexed { index,value ->
-                    val border=GradientDrawable().apply {
-                        setColor(if(header) Color.rgb(232,238,234) else Color.WHITE)
-                        setStroke(1,Color.rgb(90,90,90))
+                // Summary table is an additional section; the existing individual records remain below it.
+                statCard("BALANCE TO COLLECT",money(closing),"Sales ${money(total)} • Collected ${money(got)}")
+                body.addView(label("ACCOUNT LEDGER SUMMARY",17f))
+                body.addView(label("Debit = sales bills  •  Credit = collections",12f))
+                val horizontal = HorizontalScrollView(this@MainActivity).apply { isHorizontalScrollBarEnabled=true }
+                val table = LinearLayout(this@MainActivity).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(Color.WHITE) }
+                val widths = listOf(104,230,125,125,135)
+                fun cellRow(values:List<String>, header:Boolean=false) {
+                    val row=LinearLayout(this@MainActivity).apply { orientation=LinearLayout.HORIZONTAL }
+                    values.forEachIndexed { index,value ->
+                        val border=GradientDrawable().apply {
+                            setColor(if(header) Color.rgb(232,238,234) else Color.WHITE)
+                            setStroke(1,Color.rgb(90,90,90))
+                        }
+                        row.addView(TextView(this@MainActivity).apply {
+                            text=value; textSize=if(header) 12f else 11.5f
+                            setTextColor(Color.BLACK)
+                            if(header) setTypeface(null,Typeface.BOLD)
+                            gravity=if(index==1) Gravity.CENTER_VERTICAL or Gravity.START else Gravity.CENTER
+                            setPadding(6,9,6,9); background=border
+                            layoutParams=LinearLayout.LayoutParams((widths[index]*resources.displayMetrics.density).toInt(),LinearLayout.LayoutParams.WRAP_CONTENT)
+                        })
                     }
-                    row.addView(TextView(this@MainActivity).apply {
-                        text=value; textSize=if(header) 12f else 11.5f
-                        setTextColor(Color.BLACK)
-                        if(header) setTypeface(null,Typeface.BOLD)
-                        gravity=if(index==1) Gravity.CENTER_VERTICAL or Gravity.START else Gravity.CENTER
-                        setPadding(6,9,6,9); background=border
-                        layoutParams=LinearLayout.LayoutParams((widths[index]*resources.displayMetrics.density).toInt(),LinearLayout.LayoutParams.WRAP_CONTENT)
-                    })
+                    table.addView(row)
                 }
-                table.addView(row)
-            }
-            cellRow(listOf("Date","Narration","Debit (₹)","Credit (₹)","Balance (₹)"),true)
-            var running=0.0
-            cellRow(listOf(SimpleDateFormat("dd.MM.yyyy",Locale.getDefault()).format(Date(sortedEntries.firstOrNull()?.first ?: System.currentTimeMillis())),"Opening Balance","—","—",money(running)))
-            sortedEntries.forEach { entry ->
-                if(entry.third) running+=entry.second.second else running-=entry.second.second
-                cellRow(listOf(
-                    SimpleDateFormat("dd.MM.yyyy",Locale.getDefault()).format(Date(entry.first)),
-                    entry.second.first,
-                    if(entry.third) money(entry.second.second) else "—",
-                    if(entry.third) "—" else money(entry.second.second),
-                    money(running)+(if(running>0.009) " Dr" else if(running < -0.009) " Cr" else "")
-                ))
-            }
-            horizontal.addView(table)
-            body.addView(horizontal)
-            val totals=card()
-            totals.addView(label("Debit total (Sales): ${money(total)}",14f))
-            totals.addView(label("Credit total (Collections): ${money(got)}",14f))
-            totals.addView(label("Opening balance: ₹0.00",13f))
-            totals.addView(label("Closing balance: ${money(closing)}",16f))
-            body.addView(totals)
-            button("⬇  Download ledger summary PDF", {
-                createHosieryBuyerLedgerPdf(b, sortedEntries, total, got, closing)
-            }, false)
+                cellRow(listOf("Date","Narration","Debit (₹)","Credit (₹)","Balance (₹)"),true)
+                var running=0.0
+                cellRow(listOf(dateFormat.format(Date(sortedEntries.firstOrNull()?.first ?: System.currentTimeMillis())),"Opening Balance","—","—",money(running)))
+                sortedEntries.forEach { entry ->
+                    if(entry.third) running+=entry.second.second else running-=entry.second.second
+                    cellRow(listOf(dateFormat.format(Date(entry.first)),entry.second.first,
+                        if(entry.third) money(entry.second.second) else "—",
+                        if(entry.third) "—" else money(entry.second.second),
+                        money(running)+(if(running>0.009) " Dr" else if(running < -0.009) " Cr" else "")))
+                }
+                horizontal.addView(table)
+                body.addView(horizontal)
+                val totals=card()
+                totals.addView(label("Debit total (Sales): ${money(total)}",14f))
+                totals.addView(label("Credit total (Collections): ${money(got)}",14f))
+                totals.addView(label("Opening balance: ₹0.00",13f))
+                totals.addView(label("Closing balance: ${money(closing)}",16f))
+                body.addView(totals)
+
+                // PDF download/share action directly below the summary table.
+                button("⬇  Download ledger summary PDF", {
+                    createHosieryBuyerLedgerPdf(b, sortedEntries, total, got, closing)
+                }, false)
+
+                // Keep the previous entry actions and one-by-one record cards.
+                button("+ Add sales bill",{hosieryBuyerEntry(b,true)},false)
+                button("+ Record collection",{hosieryBuyerEntry(b,false)},false)
+                body.addView(label("INDIVIDUAL SALES BILL RECORDS",17f))
+                if(bills.isEmpty()) body.addView(label("No sales bills recorded yet."))
+                bills.sortedWith(compareByDescending<HosierySale>{it.billDate}.thenByDescending{it.id}).forEach { bill ->
+                    val c=card()
+                    c.addView(label(dateFormat.format(Date(bill.billDate)),12f))
+                    c.addView(label("Sales bill • "+bill.billNumber.ifBlank{"Bill"},15f))
+                    c.addView(label("Bill amount: ${money(bill.amount)}",14f))
+                    if(bill.note.isNotBlank()) c.addView(label("Note: "+bill.note,12f))
+                    val actions=LinearLayout(this@MainActivity).apply { orientation=LinearLayout.HORIZONTAL }
+                    actions.addView(Button(this@MainActivity).apply {
+                        text="Edit bill"
+                        setOnClickListener {
+                            hosieryEntryDialog(b.name,true,"Edit sales bill","",bill.billDate,bill.amount,bill.billNumber,bill.note) { date,amount,no,note ->
+                                lifecycleScope.launch {
+                                    withContext(Dispatchers.IO) { dao.updateHosierySale(bill.copy(billDate=date,amount=amount,billNumber=no,note=note)) }
+                                    toast("Sales bill updated")
+                                    hosieryBuyerLedger(b)
+                                }
+                            }
+                        }
+                    },LinearLayout.LayoutParams(0,-2,1f).apply { rightMargin=8 })
+                    actions.addView(Button(this@MainActivity).apply {
+                        text="Delete bill"; setTextColor(Color.RED)
+                        setOnClickListener {
+                            AlertDialog.Builder(this@MainActivity).setTitle("Delete sales bill?")
+                                .setMessage("Delete this sales bill of ${money(bill.amount)}?")
+                                .setNegativeButton("No",null).setPositiveButton("Yes") { _,_ ->
+                                    lifecycleScope.launch {
+                                        withContext(Dispatchers.IO) { dao.deleteHosierySale(bill.id) }
+                                        toast("Sales bill deleted")
+                                        hosieryBuyerLedger(b)
+                                    }
+                                }.show()
+                        }
+                    },LinearLayout.LayoutParams(0,-2,1f))
+                    c.addView(actions)
+                }
+
+                body.addView(label("INDIVIDUAL COLLECTION RECORDS",17f))
+                if(collections.isEmpty()) body.addView(label("No collections recorded yet."))
+                collections.sortedWith(compareByDescending<HosieryCollection>{it.collectionDate}.thenByDescending{it.id}).forEach { collection ->
+                    val c=card()
+                    c.addView(label(dateFormat.format(Date(collection.collectionDate)),12f))
+                    c.addView(label("Record collection",15f))
+                    c.addView(label("Amount received: ${money(collection.amount)}",14f))
+                    if(collection.note.isNotBlank()) c.addView(label("Note: "+collection.note,12f))
+                    val actions=LinearLayout(this@MainActivity).apply { orientation=LinearLayout.HORIZONTAL }
+                    actions.addView(Button(this@MainActivity).apply {
+                        text="Edit collection"
+                        setOnClickListener {
+                            hosieryEntryDialog(b.name,false,"","Edit collection",collection.collectionDate,collection.amount,"",collection.note) { date,amount,_,note ->
+                                lifecycleScope.launch {
+                                    withContext(Dispatchers.IO) { dao.updateHosieryCollection(collection.copy(collectionDate=date,amount=amount,note=note)) }
+                                    toast("Collection updated")
+                                    hosieryBuyerLedger(b)
+                                }
+                            }
+                        }
+                    },LinearLayout.LayoutParams(0,-2,1f).apply { rightMargin=8 })
+                    actions.addView(Button(this@MainActivity).apply {
+                        text="Delete collection"; setTextColor(Color.RED)
+                        setOnClickListener {
+                            AlertDialog.Builder(this@MainActivity).setTitle("Delete collection?")
+                                .setMessage("Delete this collection of ${money(collection.amount)}?")
+                                .setNegativeButton("No",null).setPositiveButton("Yes") { _,_ ->
+                                    lifecycleScope.launch {
+                                        withContext(Dispatchers.IO) { dao.deleteHosieryCollection(collection.id) }
+                                        toast("Collection deleted")
+                                        hosieryBuyerLedger(b)
+                                    }
+                                }.show()
+                        }
+                    },LinearLayout.LayoutParams(0,-2,1f))
+                    c.addView(actions)
+                }
             } catch (e: Exception) {
                 android.util.Log.e("HosieryLedger", "Unable to open wholesaler ledger", e)
                 toast("Unable to open ledger: ${e.message ?: "Unknown error"}")
