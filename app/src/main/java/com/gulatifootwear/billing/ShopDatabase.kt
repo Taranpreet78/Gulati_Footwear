@@ -78,8 +78,48 @@ data class HosierySale(@PrimaryKey(autoGenerate = true) val id: Long = 0, val bu
 @Entity(tableName = "hosiery_collections", indices = [Index("buyerId"), Index("collectionDate")])
 data class HosieryCollection(@PrimaryKey(autoGenerate = true) val id: Long = 0, val buyerId: Long, val collectionDate: Long, val amount: Double, val note: String = "")
 
+
+@Entity(tableName = "rental_rooms")
+data class RentalRoom(@PrimaryKey(autoGenerate = true) val id: Long = 0, val roomName: String, val createdAt: Long = System.currentTimeMillis())
+@Entity(tableName = "room_tenants", indices = [Index("roomId"), Index("startDate")])
+data class RoomTenant(@PrimaryKey(autoGenerate = true) val id: Long = 0, val roomId: Long, val name: String, val phone: String = "", val address: String = "", val idProofPath: String? = null, val monthlyRent: Double, val persons: Int = 1, val startDate: Long, val endDate: Long? = null, val notes: String = "", val active: Boolean = true)
+@Entity(tableName = "rent_payments", indices = [Index("tenantId"), Index("paymentDate")])
+data class RentPayment(@PrimaryKey(autoGenerate = true) val id: Long = 0, val tenantId: Long, val paymentDate: Long, val amount: Double, val note: String = "")
+@Entity(tableName = "electricity_bills", indices = [Index("tenantId"), Index("billDate")])
+data class RentalElectricityBill(@PrimaryKey(autoGenerate = true) val id: Long = 0, val tenantId: Long, val billDate: Long, val previousReading: Double = 0.0, val currentReading: Double = 0.0, val units: Double = 0.0, val amount: Double, val manualAmount: Boolean = false, val note: String = "")
+@Entity(tableName = "electricity_payments", indices = [Index("billId"), Index("paymentDate")])
+data class RentalElectricityPayment(@PrimaryKey(autoGenerate = true) val id: Long = 0, val billId: Long, val paymentDate: Long, val amount: Double, val note: String = "")
+
 @Dao
 interface ShopDao {
+
+    @Query("SELECT * FROM rental_rooms ORDER BY id") suspend fun allRentalRooms(): List<RentalRoom>
+    @Insert suspend fun addRentalRoom(item: RentalRoom): Long
+    @Update suspend fun updateRentalRoom(item: RentalRoom)
+    @Query("DELETE FROM rental_rooms WHERE id = :id") suspend fun deleteRentalRoom(id: Long)
+    @Query("SELECT * FROM room_tenants WHERE roomId = :roomId ORDER BY startDate DESC, id DESC") suspend fun tenantsForRoom(roomId: Long): List<RoomTenant>
+    @Query("SELECT * FROM room_tenants WHERE active = 1 ORDER BY roomId") suspend fun activeRoomTenants(): List<RoomTenant>
+    @Insert suspend fun addRoomTenant(item: RoomTenant): Long
+    @Update suspend fun updateRoomTenant(item: RoomTenant)
+    @Query("SELECT * FROM room_tenants WHERE id = :id LIMIT 1") suspend fun roomTenant(id: Long): RoomTenant?
+    @Query("SELECT * FROM rent_payments WHERE tenantId = :tenantId ORDER BY paymentDate DESC, id DESC") suspend fun rentPayments(tenantId: Long): List<RentPayment>
+    @Insert suspend fun addRentPayment(item: RentPayment): Long
+    @Query("SELECT * FROM electricity_bills WHERE tenantId = :tenantId ORDER BY billDate DESC, id DESC") suspend fun rentalElectricityBills(tenantId: Long): List<RentalElectricityBill>
+    @Insert suspend fun addRentalElectricityBill(item: RentalElectricityBill): Long
+    @Update suspend fun updateRentalElectricityBill(item: RentalElectricityBill)
+    @Query("SELECT * FROM electricity_payments WHERE billId = :billId ORDER BY paymentDate DESC, id DESC") suspend fun rentalElectricityPayments(billId: Long): List<RentalElectricityPayment>
+    @Insert suspend fun addRentalElectricityPayment(item: RentalElectricityPayment): Long
+    @Query("DELETE FROM electricity_payments") suspend fun deleteAllRentalElectricityPayments()
+    @Query("DELETE FROM electricity_bills") suspend fun deleteAllRentalElectricityBills()
+    @Query("DELETE FROM rent_payments") suspend fun deleteAllRentPayments()
+    @Query("DELETE FROM room_tenants") suspend fun deleteAllRoomTenants()
+    @Query("DELETE FROM rental_rooms") suspend fun deleteAllRentalRooms()
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun restoreRentalRooms(items: List<RentalRoom>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun restoreRoomTenants(items: List<RoomTenant>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun restoreRentPayments(items: List<RentPayment>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun restoreRentalElectricityBills(items: List<RentalElectricityBill>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun restoreRentalElectricityPayments(items: List<RentalElectricityPayment>)
+
     @Query("SELECT * FROM products WHERE barcode = :barcode LIMIT 1")
     suspend fun findByBarcode(barcode: String): Product?
 
@@ -236,13 +276,14 @@ interface ShopDao {
     suspend fun restoreExpenses(items: List<ShopExpense>)
 
     @Transaction
-    suspend fun replaceAllData(products: List<Product>, invoices: List<Invoice>, items: List<InvoiceItem>, expenses: List<ShopExpense>, wholesalers: List<Wholesaler> = emptyList(), purchases: List<WholesalerPurchase> = emptyList(), payments: List<WholesalerPayment> = emptyList(), factories: List<HosieryFactory> = emptyList(), factoryBills: List<HosieryFactoryBill> = emptyList(), factoryPayments: List<HosieryFactoryPayment> = emptyList(), buyers: List<HosieryBuyer> = emptyList(), sales: List<HosierySale> = emptyList(), collections: List<HosieryCollection> = emptyList()) {
+    suspend fun replaceAllData(products: List<Product>, invoices: List<Invoice>, items: List<InvoiceItem>, expenses: List<ShopExpense>, wholesalers: List<Wholesaler> = emptyList(), purchases: List<WholesalerPurchase> = emptyList(), payments: List<WholesalerPayment> = emptyList(), factories: List<HosieryFactory> = emptyList(), factoryBills: List<HosieryFactoryBill> = emptyList(), factoryPayments: List<HosieryFactoryPayment> = emptyList(), buyers: List<HosieryBuyer> = emptyList(), sales: List<HosierySale> = emptyList(), collections: List<HosieryCollection> = emptyList(), rentalRooms: List<RentalRoom> = emptyList(), roomTenants: List<RoomTenant> = emptyList(), rentPayments: List<RentPayment> = emptyList(), rentalBills: List<RentalElectricityBill> = emptyList(), rentalElectricityPayments: List<RentalElectricityPayment> = emptyList()) {
         deleteAllInvoiceItems()
         deleteAllInvoices()
         deleteAllExpenses()
         deleteAllWholesalerPurchases(); deleteAllWholesalerPayments(); deleteAllWholesalers()
         deleteAllHosieryFactoryBills(); deleteAllHosieryFactoryPayments(); deleteAllHosieryFactories()
         deleteAllHosierySales(); deleteAllHosieryCollections(); deleteAllHosieryBuyers()
+        deleteAllRentalElectricityPayments(); deleteAllRentalElectricityBills(); deleteAllRentPayments(); deleteAllRoomTenants(); deleteAllRentalRooms()
         deleteAllProducts()
         if (products.isNotEmpty()) restoreProducts(products)
         if (invoices.isNotEmpty()) restoreInvoices(invoices)
@@ -257,10 +298,15 @@ interface ShopDao {
         if (buyers.isNotEmpty()) restoreHosieryBuyers(buyers)
         if (sales.isNotEmpty()) restoreHosierySales(sales)
         if (collections.isNotEmpty()) restoreHosieryCollections(collections)
+        if (rentalRooms.isNotEmpty()) restoreRentalRooms(rentalRooms)
+        if (roomTenants.isNotEmpty()) restoreRoomTenants(roomTenants)
+        if (rentPayments.isNotEmpty()) restoreRentPayments(rentPayments)
+        if (rentalBills.isNotEmpty()) restoreRentalElectricityBills(rentalBills)
+        if (rentalElectricityPayments.isNotEmpty()) restoreRentalElectricityPayments(rentalElectricityPayments)
     }
 }
 
-@Database(entities = [Product::class, Invoice::class, InvoiceItem::class, ShopExpense::class, Wholesaler::class, WholesalerPurchase::class, WholesalerPayment::class, HosieryFactory::class, HosieryFactoryBill::class, HosieryFactoryPayment::class, HosieryBuyer::class, HosierySale::class, HosieryCollection::class], version = 6, exportSchema = false)
+@Database(entities = [Product::class, Invoice::class, InvoiceItem::class, ShopExpense::class, Wholesaler::class, WholesalerPurchase::class, WholesalerPayment::class, HosieryFactory::class, HosieryFactoryBill::class, HosieryFactoryPayment::class, HosieryBuyer::class, HosierySale::class, HosieryCollection::class, RentalRoom::class, RoomTenant::class, RentPayment::class, RentalElectricityBill::class, RentalElectricityPayment::class], version = 7, exportSchema = false)
 abstract class ShopDatabase : RoomDatabase() {
     abstract fun dao(): ShopDao
 
@@ -323,11 +369,29 @@ abstract class ShopDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_hosiery_collections_collectionDate ON hosiery_collections(collectionDate)")
             }
         }
+
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS rental_rooms (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, roomName TEXT NOT NULL, createdAt INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS room_tenants (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, roomId INTEGER NOT NULL, name TEXT NOT NULL, phone TEXT NOT NULL, address TEXT NOT NULL, idProofPath TEXT, monthlyRent REAL NOT NULL, persons INTEGER NOT NULL, startDate INTEGER NOT NULL, endDate INTEGER, notes TEXT NOT NULL, active INTEGER NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_room_tenants_roomId ON room_tenants(roomId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_room_tenants_startDate ON room_tenants(startDate)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS rent_payments (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, tenantId INTEGER NOT NULL, paymentDate INTEGER NOT NULL, amount REAL NOT NULL, note TEXT NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_rent_payments_tenantId ON rent_payments(tenantId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_rent_payments_paymentDate ON rent_payments(paymentDate)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS electricity_bills (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, tenantId INTEGER NOT NULL, billDate INTEGER NOT NULL, previousReading REAL NOT NULL, currentReading REAL NOT NULL, units REAL NOT NULL, amount REAL NOT NULL, manualAmount INTEGER NOT NULL, note TEXT NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_electricity_bills_tenantId ON electricity_bills(tenantId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_electricity_bills_billDate ON electricity_bills(billDate)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS electricity_payments (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, billId INTEGER NOT NULL, paymentDate INTEGER NOT NULL, amount REAL NOT NULL, note TEXT NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_electricity_payments_billId ON electricity_payments(billId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_electricity_payments_paymentDate ON electricity_payments(paymentDate)")
+            }
+        }
         fun get(context: Context): ShopDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext, ShopDatabase::class.java, "gulati_footwear.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build().also { INSTANCE = it }
             }
     }
 }
