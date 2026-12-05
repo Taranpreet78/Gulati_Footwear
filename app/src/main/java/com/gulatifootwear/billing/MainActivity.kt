@@ -1444,26 +1444,162 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val bills=withContext(Dispatchers.IO){dao.hosierySales(b.id)}
             val collections=withContext(Dispatchers.IO){dao.hosieryCollections(b.id)}
-            val total=bills.sumOf{it.amount};val got=collections.sumOf{it.amount}
-            statCard("BALANCE TO COLLECT",money(total-got),"Sales ${money(total)} • Collected ${money(got)}")
-            button("+ Add sales bill",{hosieryBuyerEntry(b,true)},false);button("+ Record collection",{hosieryBuyerEntry(b,false)},false)
-            bills.sortedByDescending{it.billDate}.forEach { bill ->
-                val c=card()
-                c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(bill.billDate)),12f))
-                c.addView(label("Sales bill • "+bill.billNumber.ifBlank{"Bill"},15f))
-                c.addView(label("Bill: ${money(bill.amount)}",14f))
-                c.addView(label(bill.note,12f))
-                c.addView(Button(this@MainActivity).apply{text="Edit bill details";setOnClickListener{
-                    hosieryEntryDialog(b.name,true,"Edit hosiery sales bill","",bill.billDate,bill.amount,bill.billNumber,bill.note) { date,amount,no,note ->
-                        lifecycleScope.launch { withContext(Dispatchers.IO) { dao.updateHosierySale(bill.copy(billDate=date,amount=amount,billNumber=no,note=note)) }; toast("Sales bill updated"); hosieryBuyerLedger(b) }
+            val total=bills.sumOf{it.amount}
+            val got=collections.sumOf{it.amount}
+            val closing=total-got
+            statCard("BALANCE TO COLLECT",money(closing),"Sales ${money(total)} • Collected ${money(got)}")
+            button("+ Add sales bill",{hosieryBuyerEntry(b,true)},false)
+            button("+ Record collection",{hosieryBuyerEntry(b,false)},false)
+
+            val entries = mutableListOf<Triple<Long, Pair<String, Double>, Boolean>>()
+            bills.forEach { entries.add(Triple(it.billDate, Pair("Sales bill • "+it.billNumber.ifBlank{"Bill"}, it.amount), true)) }
+            collections.forEach { entries.add(Triple(it.collectionDate, Pair("Record collection", it.amount), false)) }
+            val sortedEntries = entries.sortedWith(compareBy<Triple<Long, Pair<String, Double>, Boolean>> { it.first }.thenBy { if(it.third) 0 else 1 })
+            body.addView(label("ACCOUNT LEDGER",17f))
+            body.addView(label("Debit = sales bills  •  Credit = collections",12f))
+            val horizontal = HorizontalScrollView(this@MainActivity).apply { isHorizontalScrollBarEnabled=true }
+            val table = LinearLayout(this@MainActivity).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(Color.WHITE) }
+            val widths = listOf(104,230,125,125,135)
+            fun cellRow(values:List<String>, header:Boolean=false) {
+                val row=LinearLayout(this@MainActivity).apply { orientation=LinearLayout.HORIZONTAL }
+                values.forEachIndexed { index,value ->
+                    val border=GradientDrawable().apply {
+                        setColor(if(header) Color.rgb(232,238,234) else Color.WHITE)
+                        setStroke(1,Color.rgb(90,90,90))
                     }
-                }})
+                    row.addView(TextView(this@MainActivity).apply {
+                        text=value; textSize=if(header) 12f else 11.5f
+                        setTextColor(Color.BLACK)
+                        if(header) setTypeface(null,Typeface.BOLD)
+                        gravity=if(index==1) Gravity.CENTER_VERTICAL or Gravity.START else Gravity.CENTER
+                        setPadding(6,9,6,9); background=border
+                        layoutParams=LinearLayout.LayoutParams((widths[index]*resources.displayMetrics.density).toInt(),LinearLayout.LayoutParams.WRAP_CONTENT)
+                    })
+                }
+                table.addView(row)
             }
-            collections.sortedByDescending{it.collectionDate}.forEach { collection ->
-                val c=card()
-                c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(collection.collectionDate)),12f))
-                c.addView(label("Money collected",15f));c.addView(label("Received: ${money(collection.amount)}",14f))
+            cellRow(listOf("Date","Narration","Debit (₹)","Credit (₹)","Balance (₹)"),true)
+            var running=0.0
+            cellRow(listOf("01.04.2026","Opening Balance","—","—",money(running)))
+            sortedEntries.forEach { entry ->
+                if(entry.third) running+=entry.second.second else running-=entry.second.second
+                cellRow(listOf(
+                    SimpleDateFormat("dd.MM.yyyy",Locale.getDefault()).format(Date(entry.first)),
+                    entry.second.first,
+                    if(entry.third) money(entry.second.second) else "—",
+                    if(entry.third) "—" else money(entry.second.second),
+                    money(running)+(if(running>0.009) " Dr" else if(running < -0.009) " Cr" else "")
+                ))
             }
+            horizontal.addView(table)
+            body.addView(horizontal)
+            val totals=card()
+            totals.addView(label("Debit total (Sales): ${money(total)}",14f))
+            totals.addView(label("Credit total (Collections): ${money(got)}",14f))
+            totals.addView(label("Opening balance: ₹0.00",13f))
+            totals.addView(label("Closing balance: ${money(closing)}",16f))
+            body.addView(totals)
+            button("⬇  Download ledger summary PDF", {
+                createHosieryBuyerLedgerPdf(b, sortedEntries, total, got, closing)
+            }, false)
+        }
+    }
+
+    private fun createHosieryBuyerLedgerPdf(
+        buyer:HosieryBuyer,
+        entries:List<Triple<Long, Pair<String, Double>, Boolean>>,
+        totalDebit:Double,
+        totalCredit:Double,
+        closingBalance:Double
+    ) {
+        try {
+            val pdf=PdfDocument()
+            val pageWidth=842
+            val pageHeight=595
+            val margin=28f
+            val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.BLACK; textSize=10f }
+            val bold=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.BLACK; textSize=10f; typeface=Typeface.create(Typeface.DEFAULT,Typeface.BOLD) }
+            val linePaint=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.BLACK; strokeWidth=0.8f }
+            val dateFormat=SimpleDateFormat("dd.MM.yyyy",Locale.getDefault())
+            val widths=floatArrayOf(82f,330f,112f,112f,150f)
+            var pageNumber=0
+            var page:PdfDocument.Page?=null
+            var canvas:Canvas?=null
+            var y=0f
+            fun startPage() {
+                pageNumber++
+                page=pdf.startPage(PdfDocument.PageInfo.Builder(pageWidth,pageHeight,pageNumber).create())
+                canvas=page!!.canvas
+                val c=canvas!!
+                c.drawText("GULATI ENTERPRISE",pageWidth/2f,34f,Paint(bold).apply{textSize=17f;textAlign=Paint.Align.CENTER})
+                c.drawText(buyer.name,margin,62f,Paint(bold).apply{textSize=13f})
+                c.drawText("HOSIERY WHOLESALER LEDGER",margin,79f,paint)
+                c.drawText("Page $pageNumber",pageWidth-margin,62f,Paint(paint).apply{textAlign=Paint.Align.RIGHT})
+                y=101f
+                val headers=listOf("Date","Narration","Debit","Credit","Balance")
+                var x=margin
+                headers.forEachIndexed { i,h ->
+                    c.drawRect(x,y,x+widths[i],y+25f,linePaint)
+                    c.drawText(h,x+6f,y+16f,bold)
+                    x+=widths[i]
+                }
+                y+=25f
+            }
+            fun finishPage() { page?.let { pdf.finishPage(it) }; page=null; canvas=null }
+            fun drawRow(date:String,narration:String,debit:String,credit:String,balance:String) {
+                if(y>pageHeight-58f) { finishPage(); startPage() }
+                val c=canvas!!
+                val values=listOf(date,narration,debit,credit,balance)
+                var x=margin
+                values.forEachIndexed { i,value ->
+                    c.drawRect(x,y,x+widths[i],y+23f,linePaint)
+                    val p=Paint(paint).apply { textSize=9f; if(i>=2) textAlign=Paint.Align.RIGHT }
+                    val maxTextWidth=widths[i]-12f
+                    var shown=value
+                    while(shown.length>3 && p.measureText(shown)>maxTextWidth) shown=shown.dropLast(1)
+                    c.drawText(shown,if(i>=2) x+widths[i]-6f else x+6f,y+15f,p)
+                    x+=widths[i]
+                }
+                y+=23f
+            }
+            startPage()
+            drawRow("01.04.2026","Opening Balance","—","—","0.00")
+            var running=0.0
+            entries.forEach { entry ->
+                if(entry.third) running+=entry.second.second else running-=entry.second.second
+                drawRow(
+                    dateFormat.format(Date(entry.first)),
+                    entry.second.first,
+                    if(entry.third) money(entry.second.second) else "",
+                    if(entry.third) "" else money(entry.second.second),
+                    money(running)+(if(running>0.009) " Dr" else if(running < -0.009) " Cr" else "")
+                )
+            }
+            if(y>pageHeight-90f) { finishPage(); startPage() }
+            val c=canvas!!
+            y+=12f
+            c.drawText("Debit total: ${money(totalDebit)}",margin+5f,y,Paint(bold))
+            c.drawText("Credit total: ${money(totalCredit)}",margin+220f,y,Paint(bold))
+            c.drawText("Opening Balance: 0.00",pageWidth-margin-280f,y,Paint(paint))
+            y+=18f
+            c.drawText("Closing Balance: ${money(closingBalance)}",pageWidth-margin-280f,y,Paint(bold))
+            finishPage()
+            val folder=File(getExternalFilesDir(android.os.Environment.DIRECTORY_DOCUMENTS),"HosieryLedger").apply{mkdirs()}
+            val out=File(folder,"${buyer.name.replace(Regex("[^A-Za-z0-9_-]"),"_")}_Ledger_${System.currentTimeMillis()}.pdf")
+            FileOutputStream(out).use { pdf.writeTo(it) }
+            pdf.close()
+            val uri=FileProvider.getUriForFile(this,"$packageName.fileprovider",out)
+            val share=Intent(Intent.ACTION_SEND).apply {
+                type="application/pdf"
+                putExtra(Intent.EXTRA_SUBJECT,"Hosiery ledger - ${buyer.name}")
+                putExtra(Intent.EXTRA_TEXT,"Gulati Enterprise • Ledger statement for ${buyer.name}")
+                putExtra(Intent.EXTRA_STREAM,uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(share,"Save or share ledger PDF"))
+            toast("Ledger PDF created")
+        } catch(e:Exception) {
+            toast("PDF creation failed: ${e.message}")
         }
     }
 
