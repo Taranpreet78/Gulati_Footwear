@@ -54,9 +54,9 @@ class RoomRentalActivity : AppCompatActivity() {
         return cycles*t.monthlyRent
     }
     private fun showRooms() { lifecycleScope.launch {
-        val rooms=withContext(Dispatchers.IO){dao.allRentalRooms()}; val tenants=withContext(Dispatchers.IO){dao.activeRoomTenants()}
+        val rooms=withContext(Dispatchers.IO){dao.allRentalRooms()}; val tenants=withContext(Dispatchers.IO){dao.activeRoomTenants()}; val allTenants=withContext(Dispatchers.IO){rooms.flatMap { dao.tenantsForRoom(it.id) }}
         var rentDue=0.0; var rentPaid=0.0; var powerDue=0.0; var powerPaid=0.0
-        withContext(Dispatchers.IO) { tenants.forEach { t -> rentDue+=rentAccrued(t); rentPaid+=dao.totalRentPaid(t.id); dao.rentalElectricityBills(t.id).forEach { b -> powerDue+=b.amount; powerPaid+=dao.rentalElectricityPayments(b.id).sumOf { it.amount } } } }
+        withContext(Dispatchers.IO) { allTenants.forEach { t -> rentDue+=rentAccrued(t); rentPaid+=dao.totalRentPaid(t.id); dao.rentalElectricityBills(t.id).forEach { b -> powerDue+=b.amount; powerPaid+=dao.rentalElectricityPayments(b.id).sumOf { it.amount } } } }
         screen("Room Rental Management")
         body.addView(label("TOTAL PENDING RENT: "+money((rentDue-rentPaid).coerceAtLeast(0.0)),18f))
         body.addView(label("TOTAL PENDING ELECTRICITY: "+money((powerDue-powerPaid).coerceAtLeast(0.0)),18f))
