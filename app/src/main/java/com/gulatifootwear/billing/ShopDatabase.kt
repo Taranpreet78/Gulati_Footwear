@@ -103,6 +103,7 @@ interface ShopDao {
     @Update suspend fun updateRoomTenant(item: RoomTenant)
     @Query("SELECT * FROM room_tenants WHERE id = :id LIMIT 1") suspend fun roomTenant(id: Long): RoomTenant?
     @Query("SELECT * FROM rent_payments WHERE tenantId = :tenantId ORDER BY paymentDate DESC, id DESC") suspend fun rentPayments(tenantId: Long): List<RentPayment>
+    @Query("SELECT COALESCE(SUM(amount), 0) FROM rent_payments WHERE tenantId = :tenantId") suspend fun totalRentPaid(tenantId: Long): Double
     @Insert suspend fun addRentPayment(item: RentPayment): Long
     @Query("SELECT * FROM electricity_bills WHERE tenantId = :tenantId ORDER BY billDate DESC, id DESC") suspend fun rentalElectricityBills(tenantId: Long): List<RentalElectricityBill>
     @Insert suspend fun addRentalElectricityBill(item: RentalElectricityBill): Long
