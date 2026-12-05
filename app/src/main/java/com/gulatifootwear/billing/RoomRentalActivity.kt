@@ -54,7 +54,14 @@ class RoomRentalActivity : AppCompatActivity() {
     }
     private fun button(v:String, fn:()->Unit) { body.addView(Button(this).apply { text=v; setOnClickListener { fn() } }) }
     private fun smallActionButton(v:String, fn:()->Unit) = Button(this).apply {
-        text=v; textSize=11f; minHeight=0; minimumHeight=0; setPadding(3,0,3,0)
+        text=v
+        textSize=12f
+        minHeight=44
+        minimumHeight=44
+        setPadding(14,6,14,6)
+        setTextColor(Color.WHITE)
+        val actionColor=if(v.contains("Delete",ignoreCase=true)) Color.rgb(198,55,55) else Color.rgb(38,112,184)
+        backgroundTintList=android.content.res.ColorStateList.valueOf(actionColor)
         setOnClickListener { fn() }
     }
     private fun pendingLabel(v:String) = TextView(this).apply {
@@ -241,17 +248,27 @@ class RoomRentalActivity : AppCompatActivity() {
             body.addView(billActions)
             button("Add payment for bill "+b.id){electricityPayment(b)}
             billPayments.forEach { ep ->
-                body.addView(label("Payment • "+fmt.format(Date(ep.paymentDate))+" • "+money(ep.amount)+(if(ep.note.isNotBlank()) "\n"+ep.note else "")))
-                val paymentActions=LinearLayout(this@RoomRentalActivity).apply { orientation=LinearLayout.HORIZONTAL }
-                paymentActions.addView(smallActionButton("Edit"){editElectricityPayment(b,ep)},LinearLayout.LayoutParams(0,-2,1f))
-                paymentActions.addView(smallActionButton("Delete"){
+                val paymentRow=LinearLayout(this@RoomRentalActivity).apply {
+                    orientation=LinearLayout.HORIZONTAL
+                    gravity=Gravity.CENTER_VERTICAL
+                    setPadding(0,2,0,2)
+                }
+                paymentRow.addView(TextView(this@RoomRentalActivity).apply {
+                    text="Payment • "+fmt.format(Date(ep.paymentDate))+" • "+money(ep.amount)
+                    textSize=12f
+                    setTextColor(Color.DKGRAY)
+                    setPadding(4,6,4,6)
+                },LinearLayout.LayoutParams(0,-2,1f))
+                paymentRow.addView(smallActionButton("Edit"){editElectricityPayment(b,ep)},LinearLayout.LayoutParams(-2,-2))
+                paymentRow.addView(smallActionButton("Delete"){
                     AlertDialog.Builder(this@RoomRentalActivity).setTitle("Delete electricity payment?")
                         .setMessage("Delete payment of "+money(ep.amount)+" dated "+fmt.format(Date(ep.paymentDate))+"?")
                         .setNegativeButton("No",null).setPositiveButton("Yes"){_,_->
                             lifecycleScope.launch(Dispatchers.IO){dao.deleteRentalElectricityPayment(ep.id);withContext(Dispatchers.Main){tenantAccountRefresh(t)}}
                         }.show()
-                },LinearLayout.LayoutParams(0,-2,1f))
-                body.addView(paymentActions)
+                },LinearLayout.LayoutParams(-2,-2))
+                body.addView(paymentRow)
+                if(ep.note.isNotBlank()) body.addView(label(ep.note,11f))
             }
         }
         pays.forEach{payment ->
