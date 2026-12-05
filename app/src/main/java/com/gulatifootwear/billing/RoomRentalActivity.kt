@@ -56,9 +56,11 @@ class RoomRentalActivity : AppCompatActivity() {
     private fun smallActionButton(v:String, fn:()->Unit) = Button(this).apply {
         text=v
         textSize=12f
-        minHeight=44
-        minimumHeight=44
-        setPadding(14,6,14,6)
+        val density=resources.displayMetrics.density
+        minHeight=(52*density).toInt()
+        minimumHeight=(52*density).toInt()
+        setPadding((16*density).toInt(),(9*density).toInt(),(16*density).toInt(),(9*density).toInt())
+        minWidth=(76*density).toInt()
         setTextColor(Color.WHITE)
         val actionColor=if(v.contains("Delete",ignoreCase=true)) Color.rgb(198,55,55) else Color.rgb(38,112,184)
         backgroundTintList=android.content.res.ColorStateList.valueOf(actionColor)
