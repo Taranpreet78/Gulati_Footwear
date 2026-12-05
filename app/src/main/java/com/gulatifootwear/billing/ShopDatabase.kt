@@ -111,6 +111,8 @@ interface ShopDao {
     @Query("SELECT * FROM electricity_bills WHERE tenantId = :tenantId ORDER BY billDate DESC, id DESC") suspend fun rentalElectricityBills(tenantId: Long): List<RentalElectricityBill>
     @Insert suspend fun addRentalElectricityBill(item: RentalElectricityBill): Long
     @Update suspend fun updateRentalElectricityBill(item: RentalElectricityBill)
+    @Query("DELETE FROM electricity_bills WHERE id = :billId") suspend fun deleteRentalElectricityBill(billId: Long): Int
+    @Query("DELETE FROM electricity_payments WHERE billId = :billId") suspend fun deleteRentalElectricityPaymentsForBill(billId: Long): Int
     @Query("SELECT * FROM electricity_payments WHERE billId = :billId ORDER BY paymentDate DESC, id DESC") suspend fun rentalElectricityPayments(billId: Long): List<RentalElectricityPayment>
     @Insert suspend fun addRentalElectricityPayment(item: RentalElectricityPayment): Long
     @Update suspend fun updateRentalElectricityPayment(item: RentalElectricityPayment)
