@@ -197,12 +197,12 @@ class RoomRentalActivity : AppCompatActivity() {
         bills.forEach{b-> val paid=withContext(Dispatchers.IO){dao.rentalElectricityPayments(b.id).sumOf{it.amount}}; body.addView(label(fmt.format(Date(b.billDate))+" • "+money(b.amount)+" • Paid "+money(paid)+" • Due "+money((b.amount-paid).coerceAtLeast(0.0)))); button("Add payment for bill "+b.id){electricityPayment(b)} }
         pays.forEach{payment ->
             body.addView(label("Rent payment • "+fmt.format(Date(payment.paymentDate))+" • "+money(payment.amount)+"\n"+payment.note))
-            val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
-            actions.addView(Button(this).apply {
+            val actions=LinearLayout(this@RoomRentalActivity).apply { orientation=LinearLayout.HORIZONTAL }
+            actions.addView(Button(this@RoomRentalActivity).apply {
                 text="Edit"
                 setOnClickListener { editRentPayment(t,payment) }
             },LinearLayout.LayoutParams(0,-2,1f))
-            actions.addView(Button(this).apply {
+            actions.addView(Button(this@RoomRentalActivity).apply {
                 text="Delete"
                 setOnClickListener {
                     AlertDialog.Builder(this@RoomRentalActivity)
