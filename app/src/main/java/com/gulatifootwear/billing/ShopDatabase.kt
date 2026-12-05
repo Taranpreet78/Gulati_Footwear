@@ -239,7 +239,10 @@ interface ShopDao {
     @Insert suspend fun addHosieryBuyer(item: HosieryBuyer): Long
     @Insert suspend fun addHosierySale(item: HosierySale): Long
     @Update suspend fun updateHosierySale(item: HosierySale)
+    @Query("DELETE FROM hosiery_sales WHERE id = :id") suspend fun deleteHosierySale(id: Long): Int
     @Insert suspend fun addHosieryCollection(item: HosieryCollection): Long
+    @Update suspend fun updateHosieryCollection(item: HosieryCollection)
+    @Query("DELETE FROM hosiery_collections WHERE id = :id") suspend fun deleteHosieryCollection(id: Long): Int
     @Query("SELECT * FROM hosiery_sales WHERE buyerId = :id ORDER BY billDate DESC, id DESC") suspend fun hosierySales(id: Long): List<HosierySale>
     @Query("SELECT * FROM hosiery_collections WHERE buyerId = :id ORDER BY collectionDate DESC, id DESC") suspend fun hosieryCollections(id: Long): List<HosieryCollection>
     @Query("SELECT COALESCE(SUM(amount),0) FROM hosiery_sales WHERE buyerId = :id") suspend fun hosieryBuyerBilled(id: Long): Double
