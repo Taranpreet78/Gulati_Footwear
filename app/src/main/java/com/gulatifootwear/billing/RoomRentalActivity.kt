@@ -3,6 +3,10 @@ package com.gulatifootwear.billing
 import android.app.DatePickerDialog
 import android.graphics.Color
 import android.os.Bundle
+import android.net.Uri
+import java.io.File
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
 import android.text.InputType
 import android.view.Gravity
 import android.widget.*
@@ -21,6 +25,13 @@ class RoomRentalActivity : AppCompatActivity() {
     private lateinit var dao: ShopDao
     private lateinit var body: LinearLayout
     private val fmt = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
+    private var proofFile: File? = null
+    private var proofResult: ((String?) -> Unit)? = null
+    private val proofCamera = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val file = proofFile; proofFile = null
+        proofResult?.invoke(if (ok && file != null && file.isFile) file.absolutePath else null)
+        proofResult = null
+    }
     private fun money(v: Double) = "₹" + String.format(Locale("en","IN"), "%,.2f", v)
     private fun label(v: String, size: Float = 14f) = TextView(this).apply { text=v; textSize=size; setTextColor(Color.DKGRAY); setPadding(4,7,4,7) }
     private fun field(h: String, v: String = "", numeric: Boolean = false) = EditText(this).apply { hint=h; setText(v); textSize=16f; inputType=if(numeric) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL else InputType.TYPE_CLASS_TEXT }
@@ -80,12 +91,23 @@ class RoomRentalActivity : AppCompatActivity() {
         val n=field("Tenant name",old?.name ?: ""); val ph=field("Phone",old?.phone ?: "",true); val ad=field("Address",old?.address ?: "")
         val rent=field("Monthly rent ₹",old?.monthlyRent?.toString() ?: "",true); val persons=field("Number of persons",(old?.persons ?: 1).toString(),true); val note=field("Other rent details",old?.notes ?: "")
         var joined=old?.startDate ?: System.currentTimeMillis()
+        var proofPath=old?.idProofPath
         val date=Button(this).apply { text="Joining date: "+fmt.format(Date(joined)); setOnClickListener { val c=Calendar.getInstance().apply{timeInMillis=joined}; DatePickerDialog(this@RoomRentalActivity,{_,y,m,d-> joined=Calendar.getInstance().apply{set(y,m,d,12,0,0)}.timeInMillis; text="Joining date: "+fmt.format(Date(joined))},c.get(Calendar.YEAR),c.get(Calendar.MONTH),c.get(Calendar.DAY_OF_MONTH)).show() } }
         listOf(n,ph,ad,rent,persons,date,note).forEach { box.addView(it) }
+        val proofButton=Button(this).apply { text=if(proofPath.isNullOrBlank()) "Capture tenant ID proof" else "ID proof saved • Capture again" }
+        proofButton.setOnClickListener {
+            try {
+                val dir=File(filesDir,"rental_id_proofs").apply{mkdirs()}
+                val file=File(dir,"tenant_proof_"+System.currentTimeMillis()+".jpg"); proofFile=file
+                proofResult={p->if(p!=null){proofPath=p;proofButton.text="ID proof saved • Capture again"}}
+                proofCamera.launch(FileProvider.getUriForFile(this,"$packageName.fileprovider",file))
+            } catch(e:Exception) { Toast.makeText(this,"Camera unavailable: "+e.message,Toast.LENGTH_LONG).show() }
+        }
+        box.addView(proofButton)
         AlertDialog.Builder(this).setTitle("Tenant details • "+room.roomName).setView(ScrollView(this).apply{addView(box)}).setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->
             val amount=rent.text.toString().toDoubleOrNull() ?: 0.0
             if(n.text.isBlank()||amount<=0){Toast.makeText(this,"Enter tenant name and valid rent",Toast.LENGTH_LONG).show();return@setPositiveButton}
-            val t=RoomTenant(id=old?.id ?: 0,roomId=room.id,name=n.text.toString(),phone=ph.text.toString(),address=ad.text.toString(),monthlyRent=amount,persons=persons.text.toString().toIntOrNull() ?: 1,startDate=joined,notes=note.text.toString())
+            val t=RoomTenant(id=old?.id ?: 0,roomId=room.id,name=n.text.toString(),phone=ph.text.toString(),address=ad.text.toString(),idProofPath=proofPath,monthlyRent=amount,persons=persons.text.toString().toIntOrNull() ?: 1,startDate=joined,notes=note.text.toString())
             lifecycleScope.launch(Dispatchers.IO){if(old==null)dao.addRoomTenant(t) else dao.updateRoomTenant(t);withContext(Dispatchers.Main){showRooms()}}
         }.show()
     }
