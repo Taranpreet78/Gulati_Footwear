@@ -47,12 +47,73 @@ class RoomRentalActivity : AppCompatActivity() {
     private fun button(v:String, fn:()->Unit) { body.addView(Button(this).apply { text=v; setOnClickListener { fn() } }) }
     override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); dao=ShopDatabase.get(this).dao(); showRooms() }
 
-    private fun rentAccrued(t: RoomTenant, asOf: Long = System.currentTimeMillis()): Double {
-        fun dayEnd(value:Long)=Calendar.getInstance().apply{timeInMillis=value;set(Calendar.HOUR_OF_DAY,23);set(Calendar.MINUTE,59);set(Calendar.SECOND,59);set(Calendar.MILLISECOND,999)}.timeInMillis
-        val end=minOf(dayEnd(asOf),dayEnd(t.endDate ?: asOf)); if(end<t.startDate) return 0.0
-        val base=Calendar.getInstance().apply { timeInMillis=t.startDate }; var cycles=0; var month=1
-        while(month<=1200) { val due=(base.clone() as Calendar).apply { add(Calendar.MONTH,month) }; if(due.timeInMillis>end) break; cycles=month; month++ }
-        return cycles*t.monthlyRent
+    private fun rentCycleStart(t: RoomTenant, monthOffset: Int): Calendar {
+        val c=Calendar.getInstance().apply { timeInMillis=t.startDate }
+        val originalDay=c.get(Calendar.DAY_OF_MONTH)
+        c.set(Calendar.DAY_OF_MONTH,1)
+        c.add(Calendar.MONTH,monthOffset)
+        c.set(Calendar.DAY_OF_MONTH,minOf(originalDay,c.getActualMaximum(Calendar.DAY_OF_MONTH)))
+        return c
+    }
+    private fun rentCycles(t: RoomTenant, asOf: Long = System.currentTimeMillis()): List<Pair<Long,Long>> {
+        val effectiveEnd=minOf(asOf,t.endDate ?: asOf)
+        if(effectiveEnd<t.startDate) return emptyList()
+        val result=mutableListOf<Pair<Long,Long>>()
+        var month=0
+        while(month<1200) {
+            val start=rentCycleStart(t,month).timeInMillis
+            if(start>effectiveEnd) break
+            val next=rentCycleStart(t,month+1).timeInMillis
+            result.add(start to (next-1))
+            month++
+        }
+        return result
+    }
+    private fun rentAccrued(t: RoomTenant, asOf: Long = System.currentTimeMillis()): Double =
+        rentCycles(t,asOf).size*t.monthlyRent
+
+    private fun addPendingRentTable(t: RoomTenant, payments: List<RentPayment>) {
+        val cycles=rentCycles(t)
+        var paidAvailable=payments.sumOf { it.amount }.coerceAtLeast(0.0)
+        val pending=cycles.mapNotNull { cycle ->
+            val paidForCycle=minOf(t.monthlyRent,paidAvailable).coerceAtLeast(0.0)
+            paidAvailable=(paidAvailable-paidForCycle).coerceAtLeast(0.0)
+            val due=(t.monthlyRent-paidForCycle).coerceAtLeast(0.0)
+            if(due<=0.009) null else Triple(cycle,due,paidForCycle)
+        }
+        body.addView(label("MONTH-WISE PENDING RENT",16f))
+        if(pending.isEmpty()) {
+            body.addView(label("No pending rent. All accrued months are paid."))
+            return
+        }
+        val table=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(Color.WHITE); setPadding(6,6,6,6) }
+        fun tableRow(values: List<String>, header: Boolean=false) {
+            val row=LinearLayout(this).apply {
+                orientation=LinearLayout.HORIZONTAL
+                setBackgroundColor(if(header) Color.rgb(232,238,234) else Color.WHITE)
+                setPadding(2,8,2,8)
+            }
+            val weights=listOf(2.25f,1f,1f,1f)
+            values.forEachIndexed { i,value ->
+                row.addView(TextView(this).apply {
+                    text=value; textSize=if(header) 11f else 12f
+                    setTextColor(if(header) Color.rgb(24,65,51) else Color.DKGRAY)
+                    if(header) setTypeface(null,android.graphics.Typeface.BOLD)
+                    gravity=if(i==0) Gravity.START or Gravity.CENTER_VERTICAL else Gravity.END or Gravity.CENTER_VERTICAL
+                    setPadding(3,2,3,2)
+                },LinearLayout.LayoutParams(0,-2,weights[i]))
+            }
+            table.addView(row)
+            table.addView(View(this).apply { setBackgroundColor(Color.LTGRAY) },LinearLayout.LayoutParams(-1,1))
+        }
+        tableRow(listOf("Rent period","Rent","Paid","Pending"),true)
+        pending.forEach { (cycle,due,paid) ->
+            val period=fmt.format(Date(cycle.first))+" - "+fmt.format(Date(cycle.second))
+            tableRow(listOf(period,money(t.monthlyRent),money(paid),money(due)))
+        }
+        tableRow(listOf("TOTAL","","",money(pending.sumOf { it.second })),true)
+        val horizontal=HorizontalScrollView(this).apply { isFillViewport=true; addView(table,HorizontalScrollView.LayoutParams(600,-2)) }
+        body.addView(horizontal,LinearLayout.LayoutParams(-1,-2))
     }
     private fun showRooms() { lifecycleScope.launch {
         val rooms=withContext(Dispatchers.IO){dao.allRentalRooms()}; val tenants=withContext(Dispatchers.IO){dao.activeRoomTenants()}; val allTenants=withContext(Dispatchers.IO){rooms.flatMap { dao.tenantsForRoom(it.id) }}
@@ -128,6 +189,7 @@ class RoomRentalActivity : AppCompatActivity() {
         screen(room.roomName+" • "+t.name){showRooms()}
         body.addView(label("Phone: "+t.phone+"\nAddress: "+t.address+"\nPersons: "+t.persons+"\nJoining date: "+fmt.format(Date(t.startDate))+"\nMonthly rent: "+money(t.monthlyRent)))
         body.addView(label("Rent accrued: "+money(rentAccrued(t))+"\nRent received: "+money(rentPaid)+"\nRent pending: "+money((rentAccrued(t)-rentPaid).coerceAtLeast(0.0)),17f))
+        addPendingRentTable(t,pays)
         button("+ Record rent payment"){rentPayment(t)}
         body.addView(label("Electricity billed: "+money(bills.sumOf{it.amount})+"\nElectricity paid: "+money(elecPaid)+"\nElectricity pending: "+money((bills.sumOf{it.amount}-elecPaid).coerceAtLeast(0.0)),17f))
         button("+ Add electricity bill"){electricityBill(t)}
