@@ -60,7 +60,7 @@ class RoomRentalActivity : AppCompatActivity() {
         minHeight=(52*density).toInt()
         minimumHeight=(52*density).toInt()
         setPadding((16*density).toInt(),(9*density).toInt(),(16*density).toInt(),(9*density).toInt())
-        minWidth=(76*density).toInt()
+        minimumWidth=(76*density).toInt()
         setTextColor(Color.WHITE)
         val actionColor=if(v.contains("Delete",ignoreCase=true)) Color.rgb(198,55,55) else Color.rgb(38,112,184)
         backgroundTintList=android.content.res.ColorStateList.valueOf(actionColor)
