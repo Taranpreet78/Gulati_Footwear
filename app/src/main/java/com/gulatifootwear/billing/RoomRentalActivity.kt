@@ -64,9 +64,9 @@ class RoomRentalActivity : AppCompatActivity() {
         button("+ Add room") { roomDialog() }
         rooms.forEach { room ->
             val t=tenants.firstOrNull { it.roomId==room.id }
-            val card=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(12,10,12,10); setBackgroundColor(Color.WHITE) }
+            val card=LinearLayout(this@RoomRentalActivity).apply { orientation=LinearLayout.VERTICAL; setPadding(12,10,12,10); setBackgroundColor(Color.WHITE) }
             card.addView(label(room.roomName,18f))
-            if(t==null) { card.addView(label("Vacant")); card.addView(Button(this).apply { text="Add tenant"; setOnClickListener { tenantDialog(room) } }) }
+            if(t==null) { card.addView(label("Vacant")); card.addView(Button(this@RoomRentalActivity).apply { text="Add tenant"; setOnClickListener { tenantDialog(room) } }) }
             else {
                 val paid=withContext(Dispatchers.IO){dao.totalRentPaid(t.id)}
                 val bills=withContext(Dispatchers.IO){dao.rentalElectricityBills(t.id)}
@@ -74,11 +74,11 @@ class RoomRentalActivity : AppCompatActivity() {
                 card.addView(label(t.name+" • "+t.phone))
                 card.addView(label("Monthly rent: "+money(t.monthlyRent)+" • Rent pending: "+money((rentAccrued(t)-paid).coerceAtLeast(0.0))))
                 card.addView(label("Electricity pending: "+money((bills.sumOf{it.amount}-ep).coerceAtLeast(0.0))))
-                card.addView(Button(this).apply { text="Open tenant account"; setOnClickListener { tenantAccount(room,t) } })
+                card.addView(Button(this@RoomRentalActivity).apply { text="Open tenant account"; setOnClickListener { tenantAccount(room,t) } })
             }
             val previous=allTenants.filter { it.roomId==room.id && !it.active }
-            if(previous.isNotEmpty()) card.addView(Button(this).apply { text="Previous tenants ("+previous.size+")"; setOnClickListener { tenantHistory(room,previous) } })
-            card.addView(Button(this).apply { text="Rename room"; setOnClickListener { roomDialog(room) } })
+            if(previous.isNotEmpty()) card.addView(Button(this@RoomRentalActivity).apply { text="Previous tenants ("+previous.size+")"; setOnClickListener { tenantHistory(room,previous) } })
+            card.addView(Button(this@RoomRentalActivity).apply { text="Rename room"; setOnClickListener { roomDialog(room) } })
             body.addView(card,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=10 })
         }
     } }
