@@ -48,7 +48,8 @@ class RoomRentalActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); dao=ShopDatabase.get(this).dao(); showRooms() }
 
     private fun rentAccrued(t: RoomTenant, asOf: Long = System.currentTimeMillis()): Double {
-        val end=minOf(asOf,t.endDate ?: asOf); if(end<t.startDate) return 0.0
+        fun dayEnd(value:Long)=Calendar.getInstance().apply{timeInMillis=value;set(Calendar.HOUR_OF_DAY,23);set(Calendar.MINUTE,59);set(Calendar.SECOND,59);set(Calendar.MILLISECOND,999)}.timeInMillis
+        val end=minOf(dayEnd(asOf),dayEnd(t.endDate ?: asOf)); if(end<t.startDate) return 0.0
         val base=Calendar.getInstance().apply { timeInMillis=t.startDate }; var cycles=0; var month=1
         while(month<=1200) { val due=(base.clone() as Calendar).apply { add(Calendar.MONTH,month) }; if(due.timeInMillis>end) break; cycles=month; month++ }
         return cycles*t.monthlyRent
