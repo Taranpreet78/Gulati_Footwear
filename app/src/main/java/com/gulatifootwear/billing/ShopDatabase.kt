@@ -76,7 +76,7 @@ data class HosieryBuyer(@PrimaryKey(autoGenerate = true) val id: Long = 0, val n
 @Entity(tableName = "hosiery_sales", indices = [Index("buyerId"), Index("billDate")])
 data class HosierySale(@PrimaryKey(autoGenerate = true) val id: Long = 0, val buyerId: Long, val billDate: Long, val amount: Double, val billNumber: String = "", val note: String = "")
 @Entity(tableName = "hosiery_collections", indices = [Index("buyerId"), Index("collectionDate")])
-data class HosieryCollection(@PrimaryKey(autoGenerate = true) val id: Long = 0, val buyerId: Long, val collectionDate: Long, val amount: Double, val note: String = "")
+data class HosieryCollection(@PrimaryKey(autoGenerate = true) val id: Long = 0, val buyerId: Long, val collectionDate: Long, val amount: Double, val discount: Double = 0.0, val note: String = "")
 
 
 @Entity(tableName = "rental_rooms")
@@ -246,9 +246,9 @@ interface ShopDao {
     @Query("SELECT * FROM hosiery_sales WHERE buyerId = :id ORDER BY billDate DESC, id DESC") suspend fun hosierySales(id: Long): List<HosierySale>
     @Query("SELECT * FROM hosiery_collections WHERE buyerId = :id ORDER BY collectionDate DESC, id DESC") suspend fun hosieryCollections(id: Long): List<HosieryCollection>
     @Query("SELECT COALESCE(SUM(amount),0) FROM hosiery_sales WHERE buyerId = :id") suspend fun hosieryBuyerBilled(id: Long): Double
-    @Query("SELECT COALESCE(SUM(amount),0) FROM hosiery_collections WHERE buyerId = :id") suspend fun hosieryBuyerCollected(id: Long): Double
+    @Query("SELECT COALESCE(SUM(amount + discount),0) FROM hosiery_collections WHERE buyerId = :id") suspend fun hosieryBuyerCollected(id: Long): Double
     @Query("SELECT COALESCE(SUM(amount),0) FROM hosiery_sales") suspend fun totalHosierySales(): Double
-    @Query("SELECT COALESCE(SUM(amount),0) FROM hosiery_collections") suspend fun totalHosieryCollections(): Double
+    @Query("SELECT COALESCE(SUM(amount + discount),0) FROM hosiery_collections") suspend fun totalHosieryCollections(): Double
     @Query("DELETE FROM hosiery_factory_bills") suspend fun deleteAllHosieryFactoryBills()
     @Query("DELETE FROM hosiery_factory_payments") suspend fun deleteAllHosieryFactoryPayments()
     @Query("DELETE FROM hosiery_factories") suspend fun deleteAllHosieryFactories()
@@ -317,7 +317,7 @@ interface ShopDao {
     }
 }
 
-@Database(entities = [Product::class, Invoice::class, InvoiceItem::class, ShopExpense::class, Wholesaler::class, WholesalerPurchase::class, WholesalerPayment::class, HosieryFactory::class, HosieryFactoryBill::class, HosieryFactoryPayment::class, HosieryBuyer::class, HosierySale::class, HosieryCollection::class, RentalRoom::class, RoomTenant::class, RentPayment::class, RentalElectricityBill::class, RentalElectricityPayment::class], version = 8, exportSchema = false)
+@Database(entities = [Product::class, Invoice::class, InvoiceItem::class, ShopExpense::class, Wholesaler::class, WholesalerPurchase::class, WholesalerPayment::class, HosieryFactory::class, HosieryFactoryBill::class, HosieryFactoryPayment::class, HosieryBuyer::class, HosierySale::class, HosieryCollection::class, RentalRoom::class, RoomTenant::class, RentPayment::class, RentalElectricityBill::class, RentalElectricityPayment::class], version = 9, exportSchema = false)
 abstract class ShopDatabase : RoomDatabase() {
     abstract fun dao(): ShopDao
 
@@ -381,6 +381,11 @@ abstract class ShopDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE hosiery_collections ADD COLUMN discount REAL NOT NULL DEFAULT 0.0")
+            }
+        }
         private val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE electricity_bills ADD COLUMN previousBalance REAL NOT NULL DEFAULT 0.0")
@@ -407,7 +412,7 @@ abstract class ShopDatabase : RoomDatabase() {
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext, ShopDatabase::class.java, "gulati_footwear.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build().also { INSTANCE = it }
             }
     }
 }
