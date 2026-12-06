@@ -76,7 +76,7 @@ data class HosieryBuyer(@PrimaryKey(autoGenerate = true) val id: Long = 0, val n
 @Entity(tableName = "hosiery_sales", indices = [Index("buyerId"), Index("billDate")])
 data class HosierySale(@PrimaryKey(autoGenerate = true) val id: Long = 0, val buyerId: Long, val billDate: Long, val amount: Double, val billNumber: String = "", val note: String = "")
 @Entity(tableName = "hosiery_collections", indices = [Index("buyerId"), Index("collectionDate")])
-data class HosieryCollection(@PrimaryKey(autoGenerate = true) val id: Long = 0, val buyerId: Long, val collectionDate: Long, val amount: Double, val discount: Double = 0.0, val note: String = "")
+data class HosieryCollection(@PrimaryKey(autoGenerate = true) val id: Long = 0, val buyerId: Long, val collectionDate: Long, val amount: Double, @ColumnInfo(defaultValue = "0.0") val discount: Double = 0.0, val note: String = "")
 
 
 @Entity(tableName = "rental_rooms")
