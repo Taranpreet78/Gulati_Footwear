@@ -259,10 +259,6 @@ class RoomRentalActivity : AppCompatActivity() {
                     }.show()
             },LinearLayout.LayoutParams(0,-2,1f))
             electricityCard.addView(billActions)
-            Button(this@RoomRentalActivity).apply {
-                text="Add payment for this bill"
-                setOnClickListener { electricityPayment(bill) }
-            }.also{electricityCard.addView(it)}
             billPayments.forEach { ep ->
                 val paymentRow=LinearLayout(this@RoomRentalActivity).apply {
                     orientation=LinearLayout.HORIZONTAL
@@ -286,6 +282,12 @@ class RoomRentalActivity : AppCompatActivity() {
                 electricityCard.addView(paymentRow)
                 if(ep.note.isNotBlank()) electricityCard.addView(label(ep.note,11f))
             }
+        }
+        if(latestElectricityBill!=null) {
+            Button(this@RoomRentalActivity).apply {
+                text="Add electricity payment"
+                setOnClickListener { electricityPayment(latestElectricityBill) }
+            }.also{electricityCard.addView(it)}
         }
         body.addView(electricityCard,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=10})
         button("+ Add electricity bill"){electricityBill(t)}
