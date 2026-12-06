@@ -239,7 +239,7 @@ class RoomRentalActivity : AppCompatActivity() {
                 "\nReading: "+bill.previousReading+" → "+bill.currentReading+" ("+bill.units+" units)"+
                 "\nCurrent charges: "+money(usageAmount)+" • Previous balance: "+money(bill.previousBalance)+
                 "\nTotal bill: "+money(bill.amount)+" • Paid: "+money(paid),13f))
-            electricityCard.addView(pendingLabel("Record pending: "+money((bill.amount-paid).coerceAtLeast(0.0))))
+            if(bill.id==latestElectricityBill?.id) electricityCard.addView(pendingLabel("Current bill pending: "+money((bill.amount-paid).coerceAtLeast(0.0)))) else electricityCard.addView(label("Previous bill record • remaining amount carried forward: "+money((bill.amount-paid).coerceAtLeast(0.0)),12f))
             val billActions=LinearLayout(this@RoomRentalActivity).apply {
                 orientation=LinearLayout.HORIZONTAL
                 gravity=Gravity.CENTER_VERTICAL
