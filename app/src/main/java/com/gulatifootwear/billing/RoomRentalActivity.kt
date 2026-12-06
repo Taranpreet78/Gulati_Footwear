@@ -412,44 +412,64 @@ class RoomRentalActivity : AppCompatActivity() {
             }.show()
     }
     private fun electricityBill(t:RoomTenant, old:RentalElectricityBill?=null){
-        val previousReading=field("Previous meter reading",old?.previousReading?.toString() ?: "",true)
-        val currentReading=field("Current meter reading",old?.currentReading?.toString() ?: "",true)
-        val previousBalance=field("Previous unpaid balance ₹",old?.previousBalance?.toString() ?: "0",true)
-        val oldCurrentCharge=old?.let{(it.amount-it.previousBalance).coerceAtLeast(0.0)}
-        val manual=field("Current bill amount (optional; leave blank for units × ₹10)",if(old?.manualAmount==true) oldCurrentCharge?.toString() ?: "" else "",true)
-        var billDate=old?.billDate ?: System.currentTimeMillis()
-        val dateButton=Button(this).apply {
-            text="Bill date: "+fmt.format(Date(billDate))
-            setOnClickListener {
-                val cal=Calendar.getInstance().apply{timeInMillis=billDate}
-                DatePickerDialog(this@RoomRentalActivity,{_,y,m,d->
-                    billDate=Calendar.getInstance().apply{set(y,m,d,12,0,0);set(Calendar.MILLISECOND,0)}.timeInMillis
-                    text="Bill date: "+fmt.format(Date(billDate))
-                },cal.get(Calendar.YEAR),cal.get(Calendar.MONTH),cal.get(Calendar.DAY_OF_MONTH)).show()
+        lifecycleScope.launch {
+            val existingBills=withContext(Dispatchers.IO){dao.rentalElectricityBills(t.id)}
+            val latest=existingBills.maxWithOrNull(compareBy<RentalElectricityBill>{it.billDate}.thenBy{it.id})
+            val autoPreviousReading=if(old!=null) old.previousReading else latest?.currentReading ?: 0.0
+            val autoPreviousBalance=if(old!=null) old.previousBalance else if(latest==null) 0.0 else {
+                val paid=withContext(Dispatchers.IO){dao.rentalElectricityPayments(latest.id).sumOf{it.amount}}
+                (latest.amount-paid).coerceAtLeast(0.0)
             }
-        }
-        val box=LinearLayout(this).apply {
-            orientation=LinearLayout.VERTICAL;setPadding(12,4,12,4)
-            addView(dateButton);addView(previousReading);addView(currentReading);addView(previousBalance);addView(manual)
-        }
-        AlertDialog.Builder(this).setTitle(if(old==null) "Electricity bill • ₹10/unit" else "Edit electricity bill • ₹10/unit").setView(ScrollView(this).apply{addView(box)})
-            .setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->
-                val prev=previousReading.text.toString().toDoubleOrNull()?:0.0
-                val curr=currentReading.text.toString().toDoubleOrNull()?:0.0
-                val oldBalance=previousBalance.text.toString().toDoubleOrNull()?:0.0
-                val manualAmount=manual.text.toString().toDoubleOrNull()
-                if(previousReading.text.isBlank()||currentReading.text.isBlank()||curr<prev||oldBalance<0|| (manualAmount!=null&&manualAmount<0)){
-                    Toast.makeText(this,"Enter valid readings and balances",Toast.LENGTH_LONG).show();return@setPositiveButton
+            val firstBill=latest==null && old==null
+            val previousReading=field("Previous meter reading",autoPreviousReading.toString(),true)
+            val currentReading=field("Current meter reading",old?.currentReading?.toString() ?: "",true)
+            val previousBalance=field("Previous unpaid balance ₹",autoPreviousBalance.toString(),true)
+            val oldCurrentCharge=old?.let{(it.amount-it.previousBalance).coerceAtLeast(0.0)}
+            val manual=field("Current bill amount (optional; leave blank for units × ₹10)",if(old?.manualAmount==true) oldCurrentCharge?.toString() ?: "" else "",true)
+            var billDate=old?.billDate ?: System.currentTimeMillis()
+            val dateButton=Button(this@RoomRentalActivity).apply {
+                text="Bill date: "+fmt.format(Date(billDate))
+                setOnClickListener {
+                    val cal=Calendar.getInstance().apply{timeInMillis=billDate}
+                    DatePickerDialog(this@RoomRentalActivity,{_,y,m,d->
+                        billDate=Calendar.getInstance().apply{set(y,m,d,12,0,0);set(Calendar.MILLISECOND,0)}.timeInMillis
+                        text="Bill date: "+fmt.format(Date(billDate))
+                    },cal.get(Calendar.YEAR),cal.get(Calendar.MONTH),cal.get(Calendar.DAY_OF_MONTH)).show()
                 }
-                val units=curr-prev
-                val currentCharge=manualAmount?:units*10.0
-                val totalAmount=currentCharge+oldBalance
-                lifecycleScope.launch(Dispatchers.IO){
-                    val updatedBill=RentalElectricityBill(id=old?.id ?: 0,tenantId=t.id,billDate=billDate,previousReading=prev,currentReading=curr,units=units,previousBalance=oldBalance,amount=totalAmount,manualAmount=manualAmount!=null,note=old?.note ?: "")
-                    if(old==null) dao.addRentalElectricityBill(updatedBill) else dao.updateRentalElectricityBill(updatedBill)
-                    withContext(Dispatchers.Main){tenantAccountRefresh(t)}
+            }
+            val box=LinearLayout(this@RoomRentalActivity).apply {
+                orientation=LinearLayout.VERTICAL;setPadding(12,4,12,4)
+                addView(dateButton)
+                if(firstBill || old!=null) {
+                    addView(previousReading)
+                    addView(previousBalance)
+                } else {
+                    addView(label("Previous meter reading (automatic): $autoPreviousReading",14f))
+                    addView(label("Previous unpaid balance (automatic): "+money(autoPreviousBalance),14f))
                 }
-            }.show()
+                addView(currentReading)
+                addView(manual)
+            }
+            AlertDialog.Builder(this@RoomRentalActivity).setTitle(if(old==null) "Electricity bill • ₹10/unit" else "Edit electricity bill • ₹10/unit").setView(ScrollView(this@RoomRentalActivity).apply{addView(box)})
+                .setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->
+                    val prev=if(firstBill || old!=null) previousReading.text.toString().toDoubleOrNull()?:0.0 else autoPreviousReading
+                    val curr=currentReading.text.toString().toDoubleOrNull()?:0.0
+                    val oldBalance=if(firstBill || old!=null) previousBalance.text.toString().toDoubleOrNull()?:0.0 else autoPreviousBalance
+                    val manualAmount=manual.text.toString().toDoubleOrNull()
+                    if(currentReading.text.isBlank()||curr<prev||oldBalance<0|| (manualAmount!=null&&manualAmount<0)||
+                        ((firstBill || old!=null) && previousReading.text.isBlank())){
+                        Toast.makeText(this@RoomRentalActivity,"Enter valid readings and balances",Toast.LENGTH_LONG).show();return@setPositiveButton
+                    }
+                    val units=curr-prev
+                    val currentCharge=manualAmount?:units*10.0
+                    val totalAmount=currentCharge+oldBalance
+                    lifecycleScope.launch(Dispatchers.IO){
+                        val updatedBill=RentalElectricityBill(id=old?.id ?: 0,tenantId=t.id,billDate=billDate,previousReading=prev,currentReading=curr,units=units,previousBalance=oldBalance,amount=totalAmount,manualAmount=manualAmount!=null,note=old?.note ?: "")
+                        if(old==null) dao.addRentalElectricityBill(updatedBill) else dao.updateRentalElectricityBill(updatedBill)
+                        withContext(Dispatchers.Main){tenantAccountRefresh(t)}
+                    }
+                }.show()
+        }
     }
     private fun electricityPayment(b:RentalElectricityBill){
         val amount=field("Amount received ₹","",true)
