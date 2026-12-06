@@ -1495,7 +1495,6 @@ class MainActivity : AppCompatActivity() {
                 totals.addView(label("Credit total (Collections): ${money(got)}",14f))
                 totals.addView(label("Opening balance: ₹0.00",13f))
                 totals.addView(label("Closing balance: ${money(closing)}",16f))
-                body.addView(totals)
 
                 // PDF download/share action directly below the summary table.
                 button("⬇  Download ledger summary PDF", {
@@ -1541,7 +1540,6 @@ class MainActivity : AppCompatActivity() {
                         }
                     },LinearLayout.LayoutParams(0,-2,1f))
                     c.addView(actions)
-                    body.addView(c)
                 }
 
                 body.addView(label("INDIVIDUAL COLLECTION RECORDS",17f))
