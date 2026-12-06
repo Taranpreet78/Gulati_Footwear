@@ -1541,6 +1541,7 @@ class MainActivity : AppCompatActivity() {
                         }
                     },LinearLayout.LayoutParams(0,-2,1f))
                     c.addView(actions)
+                    body.addView(c)
                 }
 
                 body.addView(label("INDIVIDUAL COLLECTION RECORDS",17f))
@@ -1579,6 +1580,7 @@ class MainActivity : AppCompatActivity() {
                         }
                     },LinearLayout.LayoutParams(0,-2,1f))
                     c.addView(actions)
+                    body.addView(c)
                 }
             } catch (e: Exception) {
                 android.util.Log.e("HosieryLedger", "Unable to open wholesaler ledger", e)
