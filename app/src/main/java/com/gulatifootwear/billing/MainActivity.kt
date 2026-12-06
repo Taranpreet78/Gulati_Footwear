@@ -1508,13 +1508,14 @@ class MainActivity : AppCompatActivity() {
                 if(bills.isEmpty()) body.addView(label("No sales bills recorded yet."))
                 bills.sortedWith(compareByDescending<HosierySale>{it.billDate}.thenByDescending{it.id}).forEach { bill ->
                     val c=card()
-                    c.addView(label(dateFormat.format(Date(bill.billDate)),12f))
-                    c.addView(label("Sales bill • "+bill.billNumber.ifBlank{"Bill"},15f))
-                    c.addView(label("Bill amount: ${money(bill.amount)}",14f))
-                    if(bill.note.isNotBlank()) c.addView(label("Note: "+bill.note,12f))
-                    val actions=LinearLayout(this@MainActivity).apply { orientation=LinearLayout.HORIZONTAL }
-                    actions.addView(Button(this@MainActivity).apply {
-                        text="Edit bill"
+                    val row=LinearLayout(this@MainActivity).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
+                    val details=LinearLayout(this@MainActivity).apply { orientation=LinearLayout.VERTICAL }
+                    details.addView(label(dateFormat.format(Date(bill.billDate)),12f))
+                    details.addView(label("Sales bill • "+bill.billNumber.ifBlank{"Bill"},15f))
+                    details.addView(label("Bill amount: ${money(bill.amount)}",14f))
+                    row.addView(details,LinearLayout.LayoutParams(0,-2,1f))
+                    val edit=Button(this@MainActivity).apply {
+                        text="Edit"; textSize=11f; minWidth=0; minimumWidth=0; setPadding(8,4,8,4)
                         setOnClickListener {
                             hosieryEntryDialog(b.name,true,"Edit sales bill","",bill.billDate,bill.amount,bill.billNumber,bill.note) { date,amount,no,note ->
                                 lifecycleScope.launch {
@@ -1524,9 +1525,9 @@ class MainActivity : AppCompatActivity() {
                                 }
                             }
                         }
-                    },LinearLayout.LayoutParams(0,-2,1f).apply { rightMargin=8 })
-                    actions.addView(Button(this@MainActivity).apply {
-                        text="Delete bill"; setTextColor(Color.RED)
+                    }
+                    val delete=Button(this@MainActivity).apply {
+                        text="Delete"; textSize=11f; minWidth=0; minimumWidth=0; setPadding(8,4,8,4); setTextColor(Color.RED)
                         setOnClickListener {
                             AlertDialog.Builder(this@MainActivity).setTitle("Delete sales bill?")
                                 .setMessage("Delete this sales bill of ${money(bill.amount)}?")
@@ -1538,21 +1539,24 @@ class MainActivity : AppCompatActivity() {
                                     }
                                 }.show()
                         }
-                    },LinearLayout.LayoutParams(0,-2,1f))
-                    c.addView(actions)
+                    }
+                    row.addView(edit,LinearLayout.LayoutParams(-2,-2).apply { leftMargin=4 })
+                    row.addView(delete,LinearLayout.LayoutParams(-2,-2).apply { leftMargin=4 })
+                    c.addView(row)
+                    if(bill.note.isNotBlank()) c.addView(label("Note: "+bill.note,12f))
                 }
-
                 body.addView(label("INDIVIDUAL COLLECTION RECORDS",17f))
                 if(collections.isEmpty()) body.addView(label("No collections recorded yet."))
                 collections.sortedWith(compareByDescending<HosieryCollection>{it.collectionDate}.thenByDescending{it.id}).forEach { collection ->
                     val c=card()
-                    c.addView(label(dateFormat.format(Date(collection.collectionDate)),12f))
-                    c.addView(label("Record collection",15f))
-                    c.addView(label("Amount received: ${money(collection.amount)}",14f))
-                    if(collection.note.isNotBlank()) c.addView(label("Note: "+collection.note,12f))
-                    val actions=LinearLayout(this@MainActivity).apply { orientation=LinearLayout.HORIZONTAL }
-                    actions.addView(Button(this@MainActivity).apply {
-                        text="Edit collection"
+                    val row=LinearLayout(this@MainActivity).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
+                    val details=LinearLayout(this@MainActivity).apply { orientation=LinearLayout.VERTICAL }
+                    details.addView(label(dateFormat.format(Date(collection.collectionDate)),12f))
+                    details.addView(label("Record collection",15f))
+                    details.addView(label("Amount received: ${money(collection.amount)}",14f))
+                    row.addView(details,LinearLayout.LayoutParams(0,-2,1f))
+                    val edit=Button(this@MainActivity).apply {
+                        text="Edit"; textSize=11f; minWidth=0; minimumWidth=0; setPadding(8,4,8,4)
                         setOnClickListener {
                             hosieryEntryDialog(b.name,false,"","Edit collection",collection.collectionDate,collection.amount,"",collection.note) { date,amount,_,note ->
                                 lifecycleScope.launch {
@@ -1562,9 +1566,9 @@ class MainActivity : AppCompatActivity() {
                                 }
                             }
                         }
-                    },LinearLayout.LayoutParams(0,-2,1f).apply { rightMargin=8 })
-                    actions.addView(Button(this@MainActivity).apply {
-                        text="Delete collection"; setTextColor(Color.RED)
+                    }
+                    val delete=Button(this@MainActivity).apply {
+                        text="Delete"; textSize=11f; minWidth=0; minimumWidth=0; setPadding(8,4,8,4); setTextColor(Color.RED)
                         setOnClickListener {
                             AlertDialog.Builder(this@MainActivity).setTitle("Delete collection?")
                                 .setMessage("Delete this collection of ${money(collection.amount)}?")
@@ -1576,9 +1580,11 @@ class MainActivity : AppCompatActivity() {
                                     }
                                 }.show()
                         }
-                    },LinearLayout.LayoutParams(0,-2,1f))
-                    c.addView(actions)
-                    body.addView(c)
+                    }
+                    row.addView(edit,LinearLayout.LayoutParams(-2,-2).apply { leftMargin=4 })
+                    row.addView(delete,LinearLayout.LayoutParams(-2,-2).apply { leftMargin=4 })
+                    c.addView(row)
+                    if(collection.note.isNotBlank()) c.addView(label("Note: "+collection.note,12f))
                 }
             } catch (e: Exception) {
                 android.util.Log.e("HosieryLedger", "Unable to open wholesaler ledger", e)
@@ -1601,7 +1607,7 @@ class MainActivity : AppCompatActivity() {
             val margin=28f
             val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.BLACK; textSize=10f }
             val bold=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.BLACK; textSize=10f; typeface=Typeface.create(Typeface.DEFAULT,Typeface.BOLD) }
-            val linePaint=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.BLACK; strokeWidth=0.8f }
+            val linePaint=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=Color.BLACK; strokeWidth=0.8f; style=Paint.Style.STROKE }
             val dateFormat=SimpleDateFormat("dd.MM.yyyy",Locale.getDefault())
             val widths=floatArrayOf(82f,330f,112f,112f,150f)
             var pageNumber=0
