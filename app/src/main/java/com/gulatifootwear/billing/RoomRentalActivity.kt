@@ -143,7 +143,7 @@ class RoomRentalActivity : AppCompatActivity() {
     private fun showRooms() { lifecycleScope.launch {
         val rooms=withContext(Dispatchers.IO){dao.allRentalRooms()}; val tenants=withContext(Dispatchers.IO){dao.activeRoomTenants()}; val allTenants=withContext(Dispatchers.IO){rooms.flatMap { dao.tenantsForRoom(it.id) }}
         var rentDue=0.0; var rentPaid=0.0; var powerDue=0.0; var powerPaid=0.0
-        withContext(Dispatchers.IO) { allTenants.forEach { t -> rentDue+=rentAccrued(t); rentPaid+=dao.totalRentPaid(t.id); dao.rentalElectricityBills(t.id).forEach { b -> powerDue+=b.amount; powerPaid+=dao.rentalElectricityPayments(b.id).sumOf { it.amount } } } }
+        withContext(Dispatchers.IO) { allTenants.forEach { t -> rentDue+=rentAccrued(t); rentPaid+=dao.totalRentPaid(t.id); val latest=dao.rentalElectricityBills(t.id).firstOrNull(); if(latest!=null){ powerDue+=latest.amount; powerPaid+=dao.rentalElectricityPayments(latest.id).sumOf { it.amount } } } }
         screen("Room Rental Management")
         body.addView(pendingLabel("TOTAL PENDING RENT: "+money((rentDue-rentPaid).coerceAtLeast(0.0))))
         body.addView(pendingLabel("TOTAL PENDING ELECTRICITY: "+money((powerDue-powerPaid).coerceAtLeast(0.0))))
@@ -159,7 +159,7 @@ class RoomRentalActivity : AppCompatActivity() {
                 var ep=0.0; withContext(Dispatchers.IO){bills.forEach { ep+=dao.rentalElectricityPayments(it.id).sumOf { p->p.amount } }}
                 card.addView(label(t.name+" • "+t.phone))
                 card.addView(label("Monthly rent: "+money(t.monthlyRent)+" • Rent pending: "+money((rentAccrued(t)-paid).coerceAtLeast(0.0))))
-                card.addView(label("Electricity pending: "+money((bills.sumOf{it.amount}-ep).coerceAtLeast(0.0))))
+                val latestBill=bills.firstOrNull(); val latestPaid=latestBill?.let{bill->withContext(Dispatchers.IO){dao.rentalElectricityPayments(bill.id).sumOf{it.amount}}} ?: 0.0; card.addView(label("Electricity pending: "+money(((latestBill?.amount ?: 0.0)-latestPaid).coerceAtLeast(0.0))))
                 card.addView(Button(this@RoomRentalActivity).apply { text="Open tenant account"; setOnClickListener { tenantAccount(room,t) } })
             }
             val previous=allTenants.filter { it.roomId==room.id && !it.active }
@@ -217,38 +217,52 @@ class RoomRentalActivity : AppCompatActivity() {
         body.addView(pendingLabel("RENT PENDING: "+money((rentAccrued(t)-rentPaid).coerceAtLeast(0.0))))
         addPendingRentTable(t,pays)
         button("+ Record rent payment"){rentPayment(t)}
-        body.addView(label("Electricity billed: "+money(bills.sumOf{it.amount})+"\nElectricity paid: "+money(elecPaid),16f))
-        body.addView(pendingLabel("ELECTRICITY PENDING: "+money((bills.sumOf{it.amount}-elecPaid).coerceAtLeast(0.0))))
-        button("+ Add electricity bill"){electricityBill(t)}
-        bills.forEach{b->
-            val billPayments=withContext(Dispatchers.IO){dao.rentalElectricityPayments(b.id)}
+        val latestElectricityBill=bills.maxWithOrNull(compareBy<RentalElectricityBill>{it.billDate}.thenBy{it.id})
+        val latestElectricityPaid=latestElectricityBill?.let{bill->withContext(Dispatchers.IO){dao.rentalElectricityPayments(bill.id).sumOf{it.amount}}} ?: 0.0
+        val electricityPending=(latestElectricityBill?.amount ?: 0.0)-latestElectricityPaid
+        val electricityCard=LinearLayout(this@RoomRentalActivity).apply {
+            orientation=LinearLayout.VERTICAL
+            setPadding(14,12,14,12)
+            setBackgroundColor(Color.WHITE)
+        }
+        electricityCard.addView(label("ELECTRICITY BILL ACCOUNT",17f))
+        electricityCard.addView(label("Latest total bill: "+money(latestElectricityBill?.amount ?: 0.0)+"\nPaid against latest bill: "+money(latestElectricityPaid),15f))
+        electricityCard.addView(pendingLabel("CURRENT ELECTRICITY PENDING: "+money(electricityPending.coerceAtLeast(0.0))))
+        electricityCard.addView(label("Bill records (saved separately)",13f))
+        if(bills.isEmpty()) electricityCard.addView(label("No electricity bill recorded yet. Add your first reading below.",13f))
+        bills.sortedWith(compareByDescending<RentalElectricityBill>{it.billDate}.thenByDescending{it.id}).forEach{bill->
+            val billPayments=withContext(Dispatchers.IO){dao.rentalElectricityPayments(bill.id)}
             val paid=billPayments.sumOf{it.amount}
-            val usageAmount=(b.amount-b.previousBalance).coerceAtLeast(0.0)
-            body.addView(label("Electricity bill • "+fmt.format(Date(b.billDate))+
-                "\nReading: "+b.previousReading+" → "+b.currentReading+" ("+b.units+" units)"+
-                "\nCurrent charges: "+money(usageAmount)+" • Previous balance: "+money(b.previousBalance)+
-                "\nTotal bill: "+money(b.amount)+" • Paid: "+money(paid)))
-            body.addView(pendingLabel("Bill pending: "+money((b.amount-paid).coerceAtLeast(0.0))))
+            val usageAmount=(bill.amount-bill.previousBalance).coerceAtLeast(0.0)
+            electricityCard.addView(View(this@RoomRentalActivity).apply{setBackgroundColor(Color.LTGRAY)},LinearLayout.LayoutParams(-1,1))
+            electricityCard.addView(label("Bill • "+fmt.format(Date(bill.billDate))+
+                "\nReading: "+bill.previousReading+" → "+bill.currentReading+" ("+bill.units+" units)"+
+                "\nCurrent charges: "+money(usageAmount)+" • Previous balance: "+money(bill.previousBalance)+
+                "\nTotal bill: "+money(bill.amount)+" • Paid: "+money(paid),13f))
+            electricityCard.addView(pendingLabel("Record pending: "+money((bill.amount-paid).coerceAtLeast(0.0))))
             val billActions=LinearLayout(this@RoomRentalActivity).apply {
                 orientation=LinearLayout.HORIZONTAL
                 gravity=Gravity.CENTER_VERTICAL
             }
-            billActions.addView(smallActionButton("Edit bill"){electricityBill(t,b)},LinearLayout.LayoutParams(0,-2,1f))
+            billActions.addView(smallActionButton("Edit bill"){electricityBill(t,bill)},LinearLayout.LayoutParams(0,-2,1f))
             billActions.addView(smallActionButton("Delete bill"){
                 AlertDialog.Builder(this@RoomRentalActivity)
                     .setTitle("Delete electricity bill?")
-                    .setMessage("Delete this electricity bill dated "+fmt.format(Date(b.billDate))+"? All payments recorded against this bill will also be deleted.")
+                    .setMessage("Delete this electricity bill dated "+fmt.format(Date(bill.billDate))+"? All payments recorded against this bill will also be deleted.")
                     .setNegativeButton("No",null)
                     .setPositiveButton("Yes"){_,_->
                         lifecycleScope.launch(Dispatchers.IO) {
-                            dao.deleteRentalElectricityPaymentsForBill(b.id)
-                            dao.deleteRentalElectricityBill(b.id)
+                            dao.deleteRentalElectricityPaymentsForBill(bill.id)
+                            dao.deleteRentalElectricityBill(bill.id)
                             withContext(Dispatchers.Main){tenantAccountRefresh(t)}
                         }
                     }.show()
             },LinearLayout.LayoutParams(0,-2,1f))
-            body.addView(billActions)
-            button("Add payment for bill "+b.id){electricityPayment(b)}
+            electricityCard.addView(billActions)
+            Button(this@RoomRentalActivity).apply {
+                text="Add payment for this bill"
+                setOnClickListener { electricityPayment(bill) }
+            }.also{electricityCard.addView(it)}
             billPayments.forEach { ep ->
                 val paymentRow=LinearLayout(this@RoomRentalActivity).apply {
                     orientation=LinearLayout.HORIZONTAL
@@ -261,7 +275,7 @@ class RoomRentalActivity : AppCompatActivity() {
                     setTextColor(Color.DKGRAY)
                     setPadding(4,6,4,6)
                 },LinearLayout.LayoutParams(0,-2,1f))
-                paymentRow.addView(smallActionButton("Edit"){editElectricityPayment(b,ep)},LinearLayout.LayoutParams(-2,-2))
+                paymentRow.addView(smallActionButton("Edit"){editElectricityPayment(bill,ep)},LinearLayout.LayoutParams(-2,-2))
                 paymentRow.addView(smallActionButton("Delete"){
                     AlertDialog.Builder(this@RoomRentalActivity).setTitle("Delete electricity payment?")
                         .setMessage("Delete payment of "+money(ep.amount)+" dated "+fmt.format(Date(ep.paymentDate))+"?")
@@ -269,10 +283,12 @@ class RoomRentalActivity : AppCompatActivity() {
                             lifecycleScope.launch(Dispatchers.IO){dao.deleteRentalElectricityPayment(ep.id);withContext(Dispatchers.Main){tenantAccountRefresh(t)}}
                         }.show()
                 },LinearLayout.LayoutParams(-2,-2))
-                body.addView(paymentRow)
-                if(ep.note.isNotBlank()) body.addView(label(ep.note,11f))
+                electricityCard.addView(paymentRow)
+                if(ep.note.isNotBlank()) electricityCard.addView(label(ep.note,11f))
             }
         }
+        body.addView(electricityCard,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=10})
+        button("+ Add electricity bill"){electricityBill(t)}
         pays.forEach{payment ->
             val paymentRow=LinearLayout(this@RoomRentalActivity).apply {
                 orientation=LinearLayout.HORIZONTAL
