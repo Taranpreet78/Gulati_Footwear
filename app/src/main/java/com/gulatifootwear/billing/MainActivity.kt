@@ -1353,17 +1353,22 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val buyers=withContext(Dispatchers.IO){dao.allHosieryBuyers()}
             val billed=withContext(Dispatchers.IO){dao.totalHosierySales()}
-            val got=withContext(Dispatchers.IO){dao.totalHosieryCollections()}
+            val collections=withContext(Dispatchers.IO){buyers.flatMap { dao.hosieryCollections(it.id) }}
+            val got=collections.sumOf{it.amount}
+            val discounts=collections.sumOf{it.discount}
             statCard("TOTAL SALES AMOUNT",money(billed),"All hosiery sales bills")
-            statCard("TOTAL MONEY COLLECTED",money(got),"Payments received from hosiery wholesalers")
-            statCard("TOTAL MONEY TO COLLECT",money(billed-got),"Sales amount minus collected amount")
+            statCard("TOTAL MONEY COLLECTED",money(got),"Actual payments received")
+            statCard("TOTAL DISCOUNT ALLOWED",money(discounts),"Discounts given to hosiery wholesalers")
+            statCard("TOTAL MONEY TO COLLECT",money(billed-got-discounts),"Sales minus received amount and discount")
             if(buyers.isEmpty()) body.addView(label("No hosiery wholesalers added yet."))
             buyers.forEach { b ->
                 val sales=withContext(Dispatchers.IO){dao.hosieryBuyerBilled(b.id)}
-                val gotMoney=withContext(Dispatchers.IO){dao.hosieryBuyerCollected(b.id)}
+                val buyerCollections=withContext(Dispatchers.IO){dao.hosieryCollections(b.id)}
+                val gotMoney=buyerCollections.sumOf{it.amount}
+                val discountMoney=buyerCollections.sumOf{it.discount}
                 val c=card(); c.addView(label(b.name,18f))
                 if(b.phone.isNotBlank()) c.addView(label("Phone: "+b.phone,13f))
-                c.addView(label("Sales bills: ${money(sales)}\nMoney collected: ${money(gotMoney)}\nBalance receivable: ${money(sales-gotMoney)}",15f))
+                c.addView(label("Sales bills: ${money(sales)}\nMoney received: ${money(gotMoney)}\nDiscount: ${money(discountMoney)}\nBalance receivable: ${money(sales-gotMoney-discountMoney)}",15f))
                 val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
                 row.addView(Button(this@MainActivity).apply{text="Add sales bill";setOnClickListener{hosieryBuyerEntry(b,true)}})
                 row.addView(Button(this@MainActivity).apply{text="Record collection";setOnClickListener{hosieryBuyerEntry(b,false)}})
@@ -1374,12 +1379,50 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun hosieryBuyerEntry(b:HosieryBuyer,bill:Boolean) {
-        hosieryEntryDialog(b.name,bill,"Finished-product sales bill","Money received from wholesaler") { date,amount,no,note ->
-            lifecycleScope.launch { withContext(Dispatchers.IO) {
-                if(bill) dao.addHosierySale(HosierySale(buyerId=b.id,billDate=date,amount=amount,billNumber=no,note=note))
-                else dao.addHosieryCollection(HosieryCollection(buyerId=b.id,collectionDate=date,amount=amount,note=note))
-            }; toast(if(bill) "Sales bill saved" else "Collection recorded"); hosieryBuyerScreen() }
+        if(!bill) {
+            hosieryCollectionDialog(b.name) { date,received,discount,note ->
+                lifecycleScope.launch { withContext(Dispatchers.IO) {
+                    dao.addHosieryCollection(HosieryCollection(buyerId=b.id,collectionDate=date,amount=received,discount=discount,note=note))
+                }; toast("Collection and discount recorded"); hosieryBuyerScreen() }
+            }
+            return
         }
+        hosieryEntryDialog(b.name,true,"Finished-product sales bill","") { date,amount,no,note ->
+            lifecycleScope.launch { withContext(Dispatchers.IO) {
+                dao.addHosierySale(HosierySale(buyerId=b.id,billDate=date,amount=amount,billNumber=no,note=note))
+            }; toast("Sales bill saved"); hosieryBuyerScreen() }
+        }
+    }
+
+    private fun hosieryCollectionDialog(
+        party:String, initialDate:Long?=null, initialReceived:Double?=null,
+        initialDiscount:Double=0.0, initialNote:String="", onSave:(Long,Double,Double,String)->Unit
+    ) {
+        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(20,8,20,4)}
+        val fmt=SimpleDateFormat("dd-MM-yyyy",Locale.getDefault())
+        var selected=Calendar.getInstance().apply{
+            if(initialDate!=null) timeInMillis=initialDate
+            else { set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0) }
+        }
+        val dateText=label("Date: "+fmt.format(selected.time),15f)
+        panel.addView(Button(this).apply{text="Select date";setOnClickListener{
+            DatePickerDialog(this@MainActivity,{_,y,m,d->selected=Calendar.getInstance().apply{set(y,m,d,0,0,0);set(Calendar.MILLISECOND,0)};dateText.text="Date: "+fmt.format(selected.time)},selected.get(Calendar.YEAR),selected.get(Calendar.MONTH),selected.get(Calendar.DAY_OF_MONTH)).show()
+        }})
+        panel.addView(dateText)
+        val received=field("Amount received (₹)",initialReceived?.toString() ?: "",InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val discount=field("Discount amount (₹)",if(initialDiscount>0) initialDiscount.toString() else "0",InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val note=field("Note (optional)",initialNote)
+        panel.addView(received);panel.addView(discount);panel.addView(note)
+        val dlg=AlertDialog.Builder(this).setTitle("Record collection • "+party).setView(panel).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create()
+        dlg.setOnShowListener{dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+            val cash=received.text.toString().toDoubleOrNull()
+            val disc=discount.text.toString().toDoubleOrNull() ?: 0.0
+            if(cash==null||cash<0){received.error="Enter a valid received amount";return@setOnClickListener}
+            if(cash<=0 && disc<=0){received.error="Enter received amount or discount";return@setOnClickListener}
+            if(disc<0){discount.error="Discount cannot be negative";return@setOnClickListener}
+            dlg.dismiss();onSave(selected.timeInMillis,cash,disc,note.text.toString().trim())
+        }}
+        dlg.show()
     }
 
     private fun hosieryEntryDialog(
@@ -1446,17 +1489,23 @@ class MainActivity : AppCompatActivity() {
                 val bills=withContext(Dispatchers.IO){dao.hosierySales(b.id)}
                 val collections=withContext(Dispatchers.IO){dao.hosieryCollections(b.id)}
                 val total=bills.sumOf{it.amount}
-                val got=collections.sumOf{it.amount}
+                val receivedTotal=collections.sumOf{it.amount}
+                val discountTotal=collections.sumOf{it.discount}
+                val got=receivedTotal+discountTotal
                 val closing=total-got
                 val dateFormat=SimpleDateFormat("dd.MM.yyyy",Locale.getDefault())
                 val sortedEntries = (bills.map { Triple(it.billDate, Pair("Sales bill • "+it.billNumber.ifBlank{"Bill"}, it.amount), true) } +
-                    collections.map { Triple(it.collectionDate, Pair("Record collection", it.amount), false) })
-                    .sortedWith(compareBy<Triple<Long, Pair<String, Double>, Boolean>> { it.first }.thenBy { if(it.third) 0 else 1 })
+                    collections.flatMap { collection ->
+                        buildList {
+                            if(collection.amount>0.0) add(Triple(collection.collectionDate,Pair("Record collection",collection.amount),false))
+                            if(collection.discount>0.0) add(Triple(collection.collectionDate,Pair("Discount",collection.discount),false))
+                        }
+                    }).sortedWith(compareBy<Triple<Long, Pair<String, Double>, Boolean>> { it.first }.thenBy { if(it.third) 0 else 1 }.thenBy { it.second.first })
 
                 // Summary table is an additional section; the existing individual records remain below it.
                 statCard("BALANCE TO COLLECT",money(closing),"Sales ${money(total)} • Collected ${money(got)}")
                 body.addView(label("ACCOUNT LEDGER SUMMARY",17f))
-                body.addView(label("Debit = sales bills  •  Credit = collections",12f))
+                body.addView(label("Debit = sales bills  •  Credit = received payments + discounts",12f))
                 val horizontal = HorizontalScrollView(this@MainActivity).apply { isHorizontalScrollBarEnabled=true }
                 val table = LinearLayout(this@MainActivity).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(Color.WHITE) }
                 val widths = listOf(104,230,125,125,135)
@@ -1492,7 +1541,8 @@ class MainActivity : AppCompatActivity() {
                 body.addView(horizontal)
                 val totals=card()
                 totals.addView(label("Debit total (Sales): ${money(total)}",14f))
-                totals.addView(label("Credit total (Collections): ${money(got)}",14f))
+                totals.addView(label("Credit total (Received + Discount): ${money(got)}",14f))
+                totals.addView(label("Actual amount received: ${money(receivedTotal)}  •  Discount: ${money(discountTotal)}",12f))
                 totals.addView(label("Opening balance: ₹0.00",13f))
                 totals.addView(label("Closing balance: ${money(closing)}",16f))
 
@@ -1554,13 +1604,15 @@ class MainActivity : AppCompatActivity() {
                     details.addView(label(dateFormat.format(Date(collection.collectionDate)),12f))
                     details.addView(label("Record collection",15f))
                     details.addView(label("Amount received: ${money(collection.amount)}",14f))
+                    if(collection.discount>0.0) details.addView(label("Discount: ${money(collection.discount)}",13f))
+                    details.addView(label("Total credit: ${money(collection.amount+collection.discount)}",13f))
                     row.addView(details,LinearLayout.LayoutParams(0,-2,1f))
                     val edit=Button(this@MainActivity).apply {
                         text="Edit"; textSize=11f; minWidth=0; minimumWidth=0; setPadding(8,4,8,4)
                         setOnClickListener {
-                            hosieryEntryDialog(b.name,false,"","Edit collection",collection.collectionDate,collection.amount,"",collection.note) { date,amount,_,note ->
+                            hosieryCollectionDialog(b.name,collection.collectionDate,collection.amount,collection.discount,collection.note) { date,amount,discount,note ->
                                 lifecycleScope.launch {
-                                    withContext(Dispatchers.IO) { dao.updateHosieryCollection(collection.copy(collectionDate=date,amount=amount,note=note)) }
+                                    withContext(Dispatchers.IO) { dao.updateHosieryCollection(collection.copy(collectionDate=date,amount=amount,discount=discount,note=note)) }
                                     toast("Collection updated")
                                     hosieryBuyerLedger(b)
                                 }
@@ -1759,7 +1811,7 @@ class MainActivity : AppCompatActivity() {
                         json.put("hosieryFactoryPayments", JSONArray().apply { factoryPayments.forEach { put(JSONObject().put("id",it.id).put("factoryId",it.factoryId).put("paymentDate",it.paymentDate).put("amount",it.amount).put("note",it.note)) } })
                         json.put("hosieryBuyers", JSONArray().apply { hosieryBuyers.forEach { put(JSONObject().put("id",it.id).put("name",it.name).put("phone",it.phone).put("note",it.note)) } })
                         json.put("hosierySales", JSONArray().apply { hosierySales.forEach { put(JSONObject().put("id",it.id).put("buyerId",it.buyerId).put("billDate",it.billDate).put("amount",it.amount).put("billNumber",it.billNumber).put("note",it.note)) } })
-                        json.put("hosieryCollections", JSONArray().apply { hosieryCollections.forEach { put(JSONObject().put("id",it.id).put("buyerId",it.buyerId).put("collectionDate",it.collectionDate).put("amount",it.amount).put("note",it.note)) } })
+                        json.put("hosieryCollections", JSONArray().apply { hosieryCollections.forEach { put(JSONObject().put("id",it.id).put("buyerId",it.buyerId).put("collectionDate",it.collectionDate).put("amount",it.amount).put("discount",it.discount).put("note",it.note)) } })
 
 
                         val rentalRooms = dao.allRentalRooms()
@@ -1978,7 +2030,7 @@ class MainActivity : AppCompatActivity() {
                                     for (i in 0 until salesArray.length()) { val x=salesArray.getJSONObject(i); sales.add(HosierySale(id=x.getLong("id"),buyerId=x.getLong("buyerId"),billDate=x.getLong("billDate"),amount=x.optDouble("amount",0.0),billNumber=x.optString("billNumber",""),note=x.optString("note",""))) }
                                     val collections = ArrayList<HosieryCollection>()
                                     val collectionArray = json.optJSONArray("hosieryCollections") ?: JSONArray()
-                                    for (i in 0 until collectionArray.length()) { val x=collectionArray.getJSONObject(i); collections.add(HosieryCollection(id=x.getLong("id"),buyerId=x.getLong("buyerId"),collectionDate=x.getLong("collectionDate"),amount=x.optDouble("amount",0.0),note=x.optString("note",""))) }
+                                    for (i in 0 until collectionArray.length()) { val x=collectionArray.getJSONObject(i); collections.add(HosieryCollection(id=x.getLong("id"),buyerId=x.getLong("buyerId"),collectionDate=x.getLong("collectionDate"),amount=x.optDouble("amount",0.0),discount=x.optDouble("discount",0.0),note=x.optString("note",""))) }
 
                                     val rentalRooms = ArrayList<RentalRoom>()
                                     val rentalRoomArray = json.optJSONArray("rentalRooms") ?: JSONArray()
