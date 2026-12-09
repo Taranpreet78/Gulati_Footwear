@@ -2116,7 +2116,7 @@ class MainActivity : AppCompatActivity() {
                         json.optJSONArray("hosieryFactoryPayments")?.length() ?: 0, json.optJSONArray("hosieryBuyers")?.length() ?: 0,
                         json.optJSONArray("hosierySales")?.length() ?: 0, json.optJSONArray("hosieryCollections")?.length() ?: 0,
                         json.optJSONArray("oilSuppliers")?.length() ?: 0, json.optJSONArray("oilPurchases")?.length() ?: 0, json.optJSONArray("oilSupplierPayments")?.length() ?: 0,
-                        json.optJSONArray("oilCustomers")?.length() ?: 0, json.optJSONArray("oilSales")?.length() ?: 0, json.optJSONArray("oilCollections")?.length() ?: 0
+                        json.optJSONArray("oilCustomers")?.length() ?: 0, json.optJSONArray("oilSales")?.length() ?: 0, json.optJSONArray("oilCollections")?.length() ?: 0)
                     Triple(json, entries, counts)
                 }
                 val json = parsed.first
