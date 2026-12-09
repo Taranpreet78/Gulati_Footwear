@@ -341,6 +341,7 @@ class MainActivity : AppCompatActivity() {
             "＋   Add shop expense" to { addExpenseDialog() },
             "♙   Wholesaler accounts" to { wholesalerScreen() },
             "🧶   Hosiery business accounts" to { hosieryAccountsScreen() },
+            "🛢   Gulati Oils and Chemicals" to { oilChemicalScreen() },
             "🏠   Room Rental Management" to { startActivity(Intent(this, RoomRentalActivity::class.java)) },
             "⇧   Database backup & restore" to { backupScreen() },
             "ⓘ   Shop details" to { shopDetails() }
@@ -1452,6 +1453,159 @@ class MainActivity : AppCompatActivity() {
             dlg.dismiss();onSave(selected.timeInMillis,v,number.text.toString().trim(),note.text.toString().trim())
         }}
         dlg.show()
+    }
+
+
+    private fun oilChemicalScreen() {
+        baseScreen("Gulati Oils and Chemicals")
+        lifecycleScope.launch {
+            val purchases=withContext(Dispatchers.IO){dao.totalOilPurchases()}
+            val paid=withContext(Dispatchers.IO){dao.totalOilSupplierPayments()}
+            val sales=withContext(Dispatchers.IO){dao.totalOilSales()}
+            val collected=withContext(Dispatchers.IO){dao.totalOilCollections()}
+            statCard("TOTAL CHEMICAL PURCHASES",money(purchases),"Paid "+money(paid)+" • Payable "+money(purchases-paid))
+            statCard("TOTAL CHEMICAL SALES",money(sales),"Received "+money(collected)+" • Receivable "+money(sales-collected))
+        }
+        button("📦  Purchase accounts • Chemical suppliers",{oilSupplierScreen()})
+        button("🧾  Sales accounts • Customers / parties",{oilCustomerScreen()})
+        body.addView(label("This business has separate records from Footwear and Hosiery.",12f))
+    }
+
+    private fun oilPartyDialog(supplier:Boolean) {
+        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(20,8,20,4)}
+        val name=field(if(supplier) "Chemical supplier name" else "Customer / party name")
+        val phone=field("Phone number (optional)","",InputType.TYPE_CLASS_PHONE)
+        val note=field("Address / note (optional)")
+        panel.addView(name);panel.addView(phone);panel.addView(note)
+        val dlg=AlertDialog.Builder(this).setTitle(if(supplier) "Add chemical supplier" else "Add customer / party").setView(panel).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create()
+        dlg.setOnShowListener{dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+            val n=name.text.toString().trim();if(n.isBlank()){name.error="Enter name";return@setOnClickListener}
+            lifecycleScope.launch{withContext(Dispatchers.IO){
+                if(supplier) dao.addOilSupplier(OilSupplier(name=n,phone=phone.text.toString().trim(),note=note.text.toString().trim()))
+                else dao.addOilCustomer(OilCustomer(name=n,phone=phone.text.toString().trim(),note=note.text.toString().trim()))
+            };dlg.dismiss();if(supplier)oilSupplierScreen() else oilCustomerScreen()}
+        }}
+        dlg.show()
+    }
+
+    private fun oilSupplierScreen() {
+        baseScreen("Oils & Chemicals • Purchases",{oilChemicalScreen()})
+        button("+ Add chemical supplier",{oilPartyDialog(true)})
+        lifecycleScope.launch {
+            val suppliers=withContext(Dispatchers.IO){dao.allOilSuppliers()}
+            val total=withContext(Dispatchers.IO){dao.totalOilPurchases()}
+            val paid=withContext(Dispatchers.IO){dao.totalOilSupplierPayments()}
+            statCard("TOTAL PURCHASE AMOUNT",money(total),"Paid "+money(paid)+" • Balance payable "+money(total-paid))
+            if(suppliers.isEmpty())body.addView(label("No chemical suppliers added yet."))
+            suppliers.forEach{v->
+                val purchase=withContext(Dispatchers.IO){dao.oilSupplierPurchased(v.id)}
+                val payments=withContext(Dispatchers.IO){dao.oilSupplierPaid(v.id)}
+                val c=card();c.addView(label(v.name,18f));if(v.phone.isNotBlank())c.addView(label("Phone: "+v.phone,13f))
+                c.addView(label("Purchase bills: "+money(purchase)+"\nPayments made: "+money(payments)+"\nBalance payable: "+money(purchase-payments),15f))
+                val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
+                row.addView(Button(this@MainActivity).apply{text="Add purchase";setOnClickListener{oilSupplierEntry(v,true)}})
+                row.addView(Button(this@MainActivity).apply{text="Record payment";setOnClickListener{oilSupplierEntry(v,false)}})
+                row.addView(Button(this@MainActivity).apply{text="Ledger";setOnClickListener{oilSupplierLedger(v)}})
+                c.addView(row)
+            }
+        }
+    }
+
+    private fun oilSupplierEntry(v:OilSupplier,bill:Boolean) {
+        hosieryEntryDialog(v.name,bill,"Chemical purchase bill","Payment made to supplier") { date,amount,no,note ->
+            lifecycleScope.launch{withContext(Dispatchers.IO){
+                if(bill)dao.addOilPurchase(OilPurchase(supplierId=v.id,purchaseDate=date,amount=amount,billNumber=no,note=note))
+                else dao.addOilSupplierPayment(OilSupplierPayment(supplierId=v.id,paymentDate=date,amount=amount,note=note))
+            };toast(if(bill)"Purchase bill saved" else "Supplier payment recorded");oilSupplierScreen()}
+        }
+    }
+
+    private fun oilCustomerScreen() {
+        baseScreen("Oils & Chemicals • Sales",{oilChemicalScreen()})
+        button("+ Add customer / party",{oilPartyDialog(false)})
+        lifecycleScope.launch {
+            val customers=withContext(Dispatchers.IO){dao.allOilCustomers()}
+            val total=withContext(Dispatchers.IO){dao.totalOilSales()}
+            val collected=withContext(Dispatchers.IO){dao.totalOilCollections()}
+            statCard("TOTAL SALES AMOUNT",money(total),"All chemical sales bills")
+            statCard("TOTAL MONEY RECEIVED",money(collected),"Collections from customers")
+            statCard("TOTAL BALANCE TO COLLECT",money(total-collected),"Sales minus received amount")
+            if(customers.isEmpty())body.addView(label("No customers added yet."))
+            customers.forEach{v->
+                val sales=withContext(Dispatchers.IO){dao.oilCustomerSold(v.id)}
+                val received=withContext(Dispatchers.IO){dao.oilCustomerCollected(v.id)}
+                val c=card();c.addView(label(v.name,18f));if(v.phone.isNotBlank())c.addView(label("Phone: "+v.phone,13f))
+                c.addView(label("Sales bills: "+money(sales)+"\nMoney received: "+money(received)+"\nBalance receivable: "+money(sales-received),15f))
+                val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
+                row.addView(Button(this@MainActivity).apply{text="Add sales bill";setOnClickListener{oilCustomerEntry(v,true)}})
+                row.addView(Button(this@MainActivity).apply{text="Record collection";setOnClickListener{oilCustomerEntry(v,false)}})
+                row.addView(Button(this@MainActivity).apply{text="Ledger";setOnClickListener{oilCustomerLedger(v)}})
+                c.addView(row)
+            }
+        }
+    }
+
+    private fun oilCustomerEntry(v:OilCustomer,bill:Boolean) {
+        hosieryEntryDialog(v.name,bill,"Chemical sales bill","Money received from customer") { date,amount,no,note ->
+            lifecycleScope.launch{withContext(Dispatchers.IO){
+                if(bill)dao.addOilSale(OilSale(customerId=v.id,saleDate=date,amount=amount,billNumber=no,note=note))
+                else dao.addOilCollection(OilCollection(customerId=v.id,collectionDate=date,amount=amount,note=note))
+            };toast(if(bill)"Sales bill saved" else "Collection recorded");oilCustomerScreen()}
+        }
+    }
+
+    private fun oilSupplierLedger(v:OilSupplier) {
+        baseScreen(v.name+" • Purchase ledger",{oilSupplierScreen()})
+        lifecycleScope.launch {
+            val bills=withContext(Dispatchers.IO){dao.oilPurchases(v.id)}
+            val payments=withContext(Dispatchers.IO){dao.oilSupplierPayments(v.id)}
+            val total=bills.sumOf{it.amount};val paid=payments.sumOf{it.amount}
+            statCard("BALANCE PAYABLE",money(total-paid),"Purchases "+money(total)+" • Paid "+money(paid))
+            body.addView(label("PURCHASE BILLS",17f))
+            bills.forEach{b->
+                val c=card();c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(b.purchaseDate)),12f))
+                c.addView(label("Purchase bill • "+b.billNumber.ifBlank{"Bill"},15f));c.addView(label("Amount: "+money(b.amount),14f))
+                val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL}
+                row.addView(Button(this@MainActivity).apply{text="Edit";setOnClickListener{hosieryEntryDialog(v.name,true,"Edit purchase bill","",b.purchaseDate,b.amount,b.billNumber,b.note){date,amount,no,note->lifecycleScope.launch{withContext(Dispatchers.IO){dao.updateOilPurchase(b.copy(purchaseDate=date,amount=amount,billNumber=no,note=note))};oilSupplierLedger(v)}}}})
+                row.addView(Button(this@MainActivity).apply{text="Delete";setOnClickListener{AlertDialog.Builder(this@MainActivity).setMessage("Delete this purchase bill?").setNegativeButton("No",null).setPositiveButton("Yes"){_,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.deleteOilPurchase(b.id)};oilSupplierLedger(v)}}.show()}})
+                c.addView(row)
+            }
+            body.addView(label("PAYMENT RECORDS",17f))
+            payments.forEach{p->
+                val c=card();c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(p.paymentDate)),12f));c.addView(label("Payment made: "+money(p.amount),14f))
+                val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL}
+                row.addView(Button(this@MainActivity).apply{text="Edit";setOnClickListener{hosieryEntryDialog(v.name,false,"","Edit payment",p.paymentDate,p.amount,"",p.note){date,amount,_,note->lifecycleScope.launch{withContext(Dispatchers.IO){dao.updateOilSupplierPayment(p.copy(paymentDate=date,amount=amount,note=note))};oilSupplierLedger(v)}}}})
+                row.addView(Button(this@MainActivity).apply{text="Delete";setOnClickListener{AlertDialog.Builder(this@MainActivity).setMessage("Delete this payment?").setNegativeButton("No",null).setPositiveButton("Yes"){_,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.deleteOilSupplierPayment(p.id)};oilSupplierLedger(v)}}.show()}})
+                c.addView(row)
+            }
+        }
+    }
+
+    private fun oilCustomerLedger(v:OilCustomer) {
+        baseScreen(v.name+" • Sales ledger",{oilCustomerScreen()})
+        lifecycleScope.launch {
+            val bills=withContext(Dispatchers.IO){dao.oilSales(v.id)}
+            val collections=withContext(Dispatchers.IO){dao.oilCollections(v.id)}
+            val total=bills.sumOf{it.amount};val received=collections.sumOf{it.amount}
+            statCard("BALANCE TO COLLECT",money(total-received),"Sales "+money(total)+" • Received "+money(received))
+            body.addView(label("SALES BILLS",17f))
+            bills.forEach{b->
+                val c=card();c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(b.saleDate)),12f))
+                c.addView(label("Sales bill • "+b.billNumber.ifBlank{"Bill"},15f));c.addView(label("Amount: "+money(b.amount),14f))
+                val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL}
+                row.addView(Button(this@MainActivity).apply{text="Edit";setOnClickListener{hosieryEntryDialog(v.name,true,"Edit sales bill","",b.saleDate,b.amount,b.billNumber,b.note){date,amount,no,note->lifecycleScope.launch{withContext(Dispatchers.IO){dao.updateOilSale(b.copy(saleDate=date,amount=amount,billNumber=no,note=note))};oilCustomerLedger(v)}}}})
+                row.addView(Button(this@MainActivity).apply{text="Delete";setOnClickListener{AlertDialog.Builder(this@MainActivity).setMessage("Delete this sales bill?").setNegativeButton("No",null).setPositiveButton("Yes"){_,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.deleteOilSale(b.id)};oilCustomerLedger(v)}}.show()}})
+                c.addView(row)
+            }
+            body.addView(label("COLLECTION RECORDS",17f))
+            collections.forEach{p->
+                val c=card();c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(p.collectionDate)),12f));c.addView(label("Money received: "+money(p.amount),14f))
+                val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL}
+                row.addView(Button(this@MainActivity).apply{text="Edit";setOnClickListener{hosieryEntryDialog(v.name,false,"","Edit collection",p.collectionDate,p.amount,"",p.note){date,amount,_,note->lifecycleScope.launch{withContext(Dispatchers.IO){dao.updateOilCollection(p.copy(collectionDate=date,amount=amount,note=note))};oilCustomerLedger(v)}}}})
+                row.addView(Button(this@MainActivity).apply{text="Delete";setOnClickListener{AlertDialog.Builder(this@MainActivity).setMessage("Delete this collection?").setNegativeButton("No",null).setPositiveButton("Yes"){_,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.deleteOilCollection(p.id)};oilCustomerLedger(v)}}.show()}})
+                c.addView(row)
+            }
+        }
     }
 
     private fun hosieryFactoryLedger(f:HosieryFactory) {
