@@ -1966,6 +1966,18 @@ class MainActivity : AppCompatActivity() {
                         json.put("hosieryBuyers", JSONArray().apply { hosieryBuyers.forEach { put(JSONObject().put("id",it.id).put("name",it.name).put("phone",it.phone).put("note",it.note)) } })
                         json.put("hosierySales", JSONArray().apply { hosierySales.forEach { put(JSONObject().put("id",it.id).put("buyerId",it.buyerId).put("billDate",it.billDate).put("amount",it.amount).put("billNumber",it.billNumber).put("note",it.note)) } })
                         json.put("hosieryCollections", JSONArray().apply { hosieryCollections.forEach { put(JSONObject().put("id",it.id).put("buyerId",it.buyerId).put("collectionDate",it.collectionDate).put("amount",it.amount).put("discount",it.discount).put("note",it.note)) } })
+                        val oilSuppliers=dao.allOilSuppliers()
+                        val oilPurchases=oilSuppliers.flatMap{dao.oilPurchases(it.id)}
+                        val oilSupplierPayments=oilSuppliers.flatMap{dao.oilSupplierPayments(it.id)}
+                        val oilCustomers=dao.allOilCustomers()
+                        val oilSales=oilCustomers.flatMap{dao.oilSales(it.id)}
+                        val oilCollections=oilCustomers.flatMap{dao.oilCollections(it.id)}
+                        json.put("oilSuppliers",JSONArray().apply{oilSuppliers.forEach{put(JSONObject().put("id",it.id).put("name",it.name).put("phone",it.phone).put("note",it.note))}})
+                        json.put("oilPurchases",JSONArray().apply{oilPurchases.forEach{put(JSONObject().put("id",it.id).put("supplierId",it.supplierId).put("purchaseDate",it.purchaseDate).put("amount",it.amount).put("billNumber",it.billNumber).put("note",it.note))}})
+                        json.put("oilSupplierPayments",JSONArray().apply{oilSupplierPayments.forEach{put(JSONObject().put("id",it.id).put("supplierId",it.supplierId).put("paymentDate",it.paymentDate).put("amount",it.amount).put("note",it.note))}})
+                        json.put("oilCustomers",JSONArray().apply{oilCustomers.forEach{put(JSONObject().put("id",it.id).put("name",it.name).put("phone",it.phone).put("note",it.note))}})
+                        json.put("oilSales",JSONArray().apply{oilSales.forEach{put(JSONObject().put("id",it.id).put("customerId",it.customerId).put("saleDate",it.saleDate).put("amount",it.amount).put("billNumber",it.billNumber).put("note",it.note))}})
+                        json.put("oilCollections",JSONArray().apply{oilCollections.forEach{put(JSONObject().put("id",it.id).put("customerId",it.customerId).put("collectionDate",it.collectionDate).put("amount",it.amount).put("note",it.note))}})
 
 
                         val rentalRooms = dao.allRentalRooms()
@@ -2066,7 +2078,9 @@ class MainActivity : AppCompatActivity() {
                         json.optJSONArray("wholesalerPayments")?.length() ?: 0,
                         json.optJSONArray("hosieryFactories")?.length() ?: 0, json.optJSONArray("hosieryFactoryBills")?.length() ?: 0,
                         json.optJSONArray("hosieryFactoryPayments")?.length() ?: 0, json.optJSONArray("hosieryBuyers")?.length() ?: 0,
-                        json.optJSONArray("hosierySales")?.length() ?: 0, json.optJSONArray("hosieryCollections")?.length() ?: 0)
+                        json.optJSONArray("hosierySales")?.length() ?: 0, json.optJSONArray("hosieryCollections")?.length() ?: 0,
+                        json.optJSONArray("oilSuppliers")?.length() ?: 0, json.optJSONArray("oilPurchases")?.length() ?: 0, json.optJSONArray("oilSupplierPayments")?.length() ?: 0,
+                        json.optJSONArray("oilCustomers")?.length() ?: 0, json.optJSONArray("oilSales")?.length() ?: 0, json.optJSONArray("oilCollections")?.length() ?: 0
                     Triple(json, entries, counts)
                 }
                 val json = parsed.first
@@ -2076,6 +2090,7 @@ class MainActivity : AppCompatActivity() {
                         "\nWholesalers: " + counts[4] + "\nSupplier purchase bills: " + counts[5] + "\nSupplier payments: " + counts[6] +
                         "\nHosiery factories: " + counts[7] + "\nFactory cloth bills: " + counts[8] + "\nFactory payments: " + counts[9] +
                         "\nHosiery wholesalers: " + counts[10] + "\nHosiery sales bills: " + counts[11] + "\nMoney collections: " + counts[12] +
+                        "\nOil suppliers: " + counts[13] + "\nChemical purchase bills: " + counts[14] + "\nSupplier payments: " + counts[15] + "\nOil customers: " + counts[16] + "\nChemical sales bills: " + counts[17] + "\nCustomer collections: " + counts[18] +
                         "\n\nRestoring replaces the current data. Please make a backup of current data first.")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Restore") { _, _ ->
@@ -2186,6 +2201,25 @@ class MainActivity : AppCompatActivity() {
                                     val collectionArray = json.optJSONArray("hosieryCollections") ?: JSONArray()
                                     for (i in 0 until collectionArray.length()) { val x=collectionArray.getJSONObject(i); collections.add(HosieryCollection(id=x.getLong("id"),buyerId=x.getLong("buyerId"),collectionDate=x.getLong("collectionDate"),amount=x.optDouble("amount",0.0),discount=x.optDouble("discount",0.0),note=x.optString("note",""))) }
 
+                                    val oilSuppliers=ArrayList<OilSupplier>()
+                                    val oilSupplierArray=json.optJSONArray("oilSuppliers") ?: JSONArray()
+                                    for(i in 0 until oilSupplierArray.length()){val x=oilSupplierArray.getJSONObject(i);oilSuppliers.add(OilSupplier(id=x.getLong("id"),name=x.getString("name"),phone=x.optString("phone",""),note=x.optString("note","")))}
+                                    val oilPurchases=ArrayList<OilPurchase>()
+                                    val oilPurchaseArray=json.optJSONArray("oilPurchases") ?: JSONArray()
+                                    for(i in 0 until oilPurchaseArray.length()){val x=oilPurchaseArray.getJSONObject(i);oilPurchases.add(OilPurchase(id=x.getLong("id"),supplierId=x.getLong("supplierId"),purchaseDate=x.getLong("purchaseDate"),amount=x.optDouble("amount",0.0),billNumber=x.optString("billNumber",""),note=x.optString("note","")))}
+                                    val oilSupplierPayments=ArrayList<OilSupplierPayment>()
+                                    val oilSupplierPaymentArray=json.optJSONArray("oilSupplierPayments") ?: JSONArray()
+                                    for(i in 0 until oilSupplierPaymentArray.length()){val x=oilSupplierPaymentArray.getJSONObject(i);oilSupplierPayments.add(OilSupplierPayment(id=x.getLong("id"),supplierId=x.getLong("supplierId"),paymentDate=x.getLong("paymentDate"),amount=x.optDouble("amount",0.0),note=x.optString("note","")))}
+                                    val oilCustomers=ArrayList<OilCustomer>()
+                                    val oilCustomerArray=json.optJSONArray("oilCustomers") ?: JSONArray()
+                                    for(i in 0 until oilCustomerArray.length()){val x=oilCustomerArray.getJSONObject(i);oilCustomers.add(OilCustomer(id=x.getLong("id"),name=x.getString("name"),phone=x.optString("phone",""),note=x.optString("note","")))}
+                                    val oilSales=ArrayList<OilSale>()
+                                    val oilSaleArray=json.optJSONArray("oilSales") ?: JSONArray()
+                                    for(i in 0 until oilSaleArray.length()){val x=json.getJSONObject(i);oilSales.add(OilSale(id=x.getLong("id"),customerId=x.getLong("customerId"),saleDate=x.getLong("saleDate"),amount=x.optDouble("amount",0.0),billNumber=x.optString("billNumber",""),note=x.optString("note","")))}
+                                    val oilCollections=ArrayList<OilCollection>()
+                                    val oilCollectionArray=json.optJSONArray("oilCollections") ?: JSONArray()
+                                    for(i in 0 until oilCollectionArray.length()){val x=oilCollectionArray.getJSONObject(i);oilCollections.add(OilCollection(id=x.getLong("id"),customerId=x.getLong("customerId"),collectionDate=x.getLong("collectionDate"),amount=x.optDouble("amount",0.0),note=x.optString("note","")))}
+
                                     val rentalRooms = ArrayList<RentalRoom>()
                                     val rentalRoomArray = json.optJSONArray("rentalRooms") ?: JSONArray()
                                     for (i in 0 until rentalRoomArray.length()) { val x=rentalRoomArray.getJSONObject(i); rentalRooms.add(RentalRoom(id=x.getLong("id"),roomName=x.getString("roomName"),createdAt=x.optLong("createdAt",System.currentTimeMillis()))) }
@@ -2208,7 +2242,7 @@ class MainActivity : AppCompatActivity() {
                                     val rentalPowerArray=json.optJSONArray("rentalElectricityPayments") ?: JSONArray()
                                     for(i in 0 until rentalPowerArray.length()){val x=rentalPowerArray.getJSONObject(i);rentalPowerPayments.add(RentalElectricityPayment(id=x.getLong("id"),billId=x.getLong("billId"),paymentDate=x.getLong("paymentDate"),amount=x.optDouble("amount",0.0),note=x.optString("note","")))}
 
-                                    dao.replaceAllData(products, invoices, items, expenses, wholesalers, supplierPurchases, supplierPayments, factories, factoryBills, factoryPayments, buyers, sales, collections, rentalRooms, roomTenants, rentPayments, rentalBills, rentalPowerPayments)
+                                    dao.replaceAllData(products, invoices, items, expenses, wholesalers, supplierPurchases, supplierPayments, factories, factoryBills, factoryPayments, buyers, sales, collections, oilSuppliers, oilPurchases, oilSupplierPayments, oilCustomers, oilSales, oilCollections, rentalRooms, roomTenants, rentPayments, rentalBills, rentalPowerPayments)
                                 }
                                 toast("Backup restored successfully")
                                 showHome()
