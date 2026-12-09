@@ -89,7 +89,7 @@ data class OilSupplierPayment(@PrimaryKey(autoGenerate = true) val id: Long = 0,
 @Entity(tableName = "oil_customers")
 data class OilCustomer(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val phone: String = "", val note: String = "")
 @Entity(tableName = "oil_sales", indices = [Index("customerId"), Index("saleDate")])
-data class OilSale(@PrimaryKey(autoGenerate = true) val id: Long = 0, val customerId: Long, val saleDate: Long, val amount: Double, val billNumber: String = "", val note: String = "")
+data class OilSale(@PrimaryKey(autoGenerate = true) val id: Long = 0, val customerId: Long, val saleDate: Long, val amount: Double, val billNumber: String = "", val note: String = "", val saleType: String = "Bill")
 @Entity(tableName = "oil_collections", indices = [Index("customerId"), Index("collectionDate")])
 data class OilCollection(@PrimaryKey(autoGenerate = true) val id: Long = 0, val customerId: Long, val collectionDate: Long, val amount: Double, val note: String = "")
 
@@ -384,7 +384,7 @@ interface ShopDao {
     }
 }
 
-@Database(entities = [Product::class, Invoice::class, InvoiceItem::class, ShopExpense::class, Wholesaler::class, WholesalerPurchase::class, WholesalerPayment::class, HosieryFactory::class, HosieryFactoryBill::class, HosieryFactoryPayment::class, HosieryBuyer::class, HosierySale::class, HosieryCollection::class, RentalRoom::class, RoomTenant::class, RentPayment::class, RentalElectricityBill::class, RentalElectricityPayment::class, OilSupplier::class, OilPurchase::class, OilSupplierPayment::class, OilCustomer::class, OilSale::class, OilCollection::class], version = 10, exportSchema = false)
+@Database(entities = [Product::class, Invoice::class, InvoiceItem::class, ShopExpense::class, Wholesaler::class, WholesalerPurchase::class, WholesalerPayment::class, HosieryFactory::class, HosieryFactoryBill::class, HosieryFactoryPayment::class, HosieryBuyer::class, HosierySale::class, HosieryCollection::class, RentalRoom::class, RoomTenant::class, RentPayment::class, RentalElectricityBill::class, RentalElectricityPayment::class, OilSupplier::class, OilPurchase::class, OilSupplierPayment::class, OilCustomer::class, OilSale::class, OilCollection::class], version = 11, exportSchema = false)
 abstract class ShopDatabase : RoomDatabase() {
     abstract fun dao(): ShopDao
 
@@ -448,6 +448,11 @@ abstract class ShopDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE oil_sales ADD COLUMN saleType TEXT NOT NULL DEFAULT 'Bill'")
+            }
+        }
         private val MIGRATION_9_10 = object : Migration(9, 10) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS oil_suppliers (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, phone TEXT NOT NULL, note TEXT NOT NULL)")
@@ -497,7 +502,7 @@ abstract class ShopDatabase : RoomDatabase() {
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext, ShopDatabase::class.java, "gulati_footwear.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11).build().also { INSTANCE = it }
             }
     }
 }
