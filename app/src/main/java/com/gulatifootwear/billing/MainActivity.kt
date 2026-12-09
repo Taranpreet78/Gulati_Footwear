@@ -1554,6 +1554,37 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+
+    private fun oilLedgerSummary(entries:List<Triple<Long,Pair<String,Double>,Boolean>>, debitTitle:String, creditTitle:String) {
+        body.addView(label("ACCOUNT LEDGER SUMMARY",17f))
+        val horizontal=HorizontalScrollView(this).apply{isHorizontalScrollBarEnabled=true}
+        val table=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setBackgroundColor(Color.WHITE)}
+        val widths=listOf(104,230,125,125,135)
+        fun row(values:List<String>,header:Boolean=false){
+            val line=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+            values.forEachIndexed{index,value->
+                val bg=GradientDrawable().apply{setColor(if(header)Color.rgb(232,238,234) else Color.WHITE);setStroke(1,Color.GRAY)}
+                line.addView(TextView(this@MainActivity).apply{text=value;textSize=if(header)12f else 11.5f;setTextColor(Color.BLACK);if(header)setTypeface(null,Typeface.BOLD);gravity=if(index==1)Gravity.CENTER_VERTICAL or Gravity.START else Gravity.CENTER;setPadding(6,9,6,9);background=bg;layoutParams=LinearLayout.LayoutParams((widths[index]*resources.displayMetrics.density).toInt(),-2)})
+            }
+            table.addView(line)
+        }
+        row(listOf("Date","Narration","Debit (₹)","Credit (₹)","Balance (₹)"),true)
+        var running=0.0
+        val dateFmt=SimpleDateFormat("dd.MM.yyyy",Locale.getDefault())
+        row(listOf("","Opening Balance","—","—",money(running)))
+        entries.sortedBy{it.first}.forEach{e->
+            if(e.third)running+=e.second.second else running-=e.second.second
+            row(listOf(dateFmt.format(Date(e.first)),e.second.first,if(e.third)money(e.second.second) else "—",if(e.third)"—" else money(e.second.second),money(kotlin.math.abs(running))+(if(running>0.009)" Dr" else if(running < -0.009)" Cr" else "")))
+        }
+        horizontal.addView(table);body.addView(horizontal)
+        val debit=entries.filter{it.third}.sumOf{it.second.second}
+        val credit=entries.filter{!it.third}.sumOf{it.second.second}
+        val totals=card()
+        totals.addView(label(debitTitle+": "+money(debit),14f))
+        totals.addView(label(creditTitle+": "+money(credit),14f))
+        totals.addView(label("Closing balance: "+money(kotlin.math.abs(running))+(if(running>0.009)" Dr" else if(running < -0.009)" Cr" else ""),16f))
+    }
+
     private fun oilSupplierLedger(v:OilSupplier) {
         baseScreen(v.name+" • Purchase ledger",{oilSupplierScreen()})
         lifecycleScope.launch {
@@ -1561,6 +1592,7 @@ class MainActivity : AppCompatActivity() {
             val payments=withContext(Dispatchers.IO){dao.oilSupplierPayments(v.id)}
             val total=bills.sumOf{it.amount};val paid=payments.sumOf{it.amount}
             statCard("BALANCE PAYABLE",money(total-paid),"Purchases "+money(total)+" • Paid "+money(paid))
+            oilLedgerSummary(bills.map{Triple(it.purchaseDate,Pair("Purchase bill • "+it.billNumber.ifBlank{"Bill"},it.amount),true)}+payments.map{Triple(it.paymentDate,Pair("Payment made",it.amount),false)},"Debit total (Purchases)","Credit total (Payments)")
             body.addView(label("PURCHASE BILLS",17f))
             bills.forEach{b->
                 val c=card();c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(b.purchaseDate)),12f))
@@ -1588,6 +1620,7 @@ class MainActivity : AppCompatActivity() {
             val collections=withContext(Dispatchers.IO){dao.oilCollections(v.id)}
             val total=bills.sumOf{it.amount};val received=collections.sumOf{it.amount}
             statCard("BALANCE TO COLLECT",money(total-received),"Sales "+money(total)+" • Received "+money(received))
+            oilLedgerSummary(bills.map{Triple(it.saleDate,Pair("Sales bill • "+it.billNumber.ifBlank{"Bill"},it.amount),true)}+collections.map{Triple(it.collectionDate,Pair("Money received",it.amount),false)},"Debit total (Sales)","Credit total (Collections)")
             body.addView(label("SALES BILLS",17f))
             bills.forEach{b->
                 val c=card();c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(b.saleDate)),12f))
