@@ -79,6 +79,20 @@ data class HosierySale(@PrimaryKey(autoGenerate = true) val id: Long = 0, val bu
 data class HosieryCollection(@PrimaryKey(autoGenerate = true) val id: Long = 0, val buyerId: Long, val collectionDate: Long, val amount: Double, @ColumnInfo(defaultValue = "0.0") val discount: Double = 0.0, val note: String = "")
 
 
+
+@Entity(tableName = "oil_suppliers")
+data class OilSupplier(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val phone: String = "", val note: String = "")
+@Entity(tableName = "oil_purchases", indices = [Index("supplierId"), Index("purchaseDate")])
+data class OilPurchase(@PrimaryKey(autoGenerate = true) val id: Long = 0, val supplierId: Long, val purchaseDate: Long, val amount: Double, val billNumber: String = "", val note: String = "")
+@Entity(tableName = "oil_supplier_payments", indices = [Index("supplierId"), Index("paymentDate")])
+data class OilSupplierPayment(@PrimaryKey(autoGenerate = true) val id: Long = 0, val supplierId: Long, val paymentDate: Long, val amount: Double, val note: String = "")
+@Entity(tableName = "oil_customers")
+data class OilCustomer(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val phone: String = "", val note: String = "")
+@Entity(tableName = "oil_sales", indices = [Index("customerId"), Index("saleDate")])
+data class OilSale(@PrimaryKey(autoGenerate = true) val id: Long = 0, val customerId: Long, val saleDate: Long, val amount: Double, val billNumber: String = "", val note: String = "")
+@Entity(tableName = "oil_collections", indices = [Index("customerId"), Index("collectionDate")])
+data class OilCollection(@PrimaryKey(autoGenerate = true) val id: Long = 0, val customerId: Long, val collectionDate: Long, val amount: Double, val note: String = "")
+
 @Entity(tableName = "rental_rooms")
 data class RentalRoom(@PrimaryKey(autoGenerate = true) val id: Long = 0, val roomName: String, val createdAt: Long = System.currentTimeMillis())
 @Entity(tableName = "room_tenants", indices = [Index("roomId"), Index("startDate")])
@@ -92,6 +106,52 @@ data class RentalElectricityPayment(@PrimaryKey(autoGenerate = true) val id: Lon
 
 @Dao
 interface ShopDao {
+
+    @Query("SELECT * FROM oil_suppliers ORDER BY name COLLATE NOCASE") suspend fun allOilSuppliers(): List<OilSupplier>
+    @Insert suspend fun addOilSupplier(item: OilSupplier): Long
+    @Update suspend fun updateOilSupplier(item: OilSupplier)
+    @Query("DELETE FROM oil_suppliers WHERE id=:id") suspend fun deleteOilSupplier(id: Long)
+    @Insert suspend fun addOilPurchase(item: OilPurchase): Long
+    @Update suspend fun updateOilPurchase(item: OilPurchase)
+    @Query("DELETE FROM oil_purchases WHERE id=:id") suspend fun deleteOilPurchase(id: Long)
+    @Insert suspend fun addOilSupplierPayment(item: OilSupplierPayment): Long
+    @Update suspend fun updateOilSupplierPayment(item: OilSupplierPayment)
+    @Query("DELETE FROM oil_supplier_payments WHERE id=:id") suspend fun deleteOilSupplierPayment(id: Long)
+    @Query("SELECT * FROM oil_purchases WHERE supplierId=:id ORDER BY purchaseDate DESC,id DESC") suspend fun oilPurchases(id: Long): List<OilPurchase>
+    @Query("SELECT * FROM oil_supplier_payments WHERE supplierId=:id ORDER BY paymentDate DESC,id DESC") suspend fun oilSupplierPayments(id: Long): List<OilSupplierPayment>
+    @Query("SELECT COALESCE(SUM(amount),0) FROM oil_purchases WHERE supplierId=:id") suspend fun oilSupplierPurchased(id: Long): Double
+    @Query("SELECT COALESCE(SUM(amount),0) FROM oil_supplier_payments WHERE supplierId=:id") suspend fun oilSupplierPaid(id: Long): Double
+    @Query("SELECT COALESCE(SUM(amount),0) FROM oil_purchases") suspend fun totalOilPurchases(): Double
+    @Query("SELECT COALESCE(SUM(amount),0) FROM oil_supplier_payments") suspend fun totalOilSupplierPayments(): Double
+    @Query("SELECT * FROM oil_customers ORDER BY name COLLATE NOCASE") suspend fun allOilCustomers(): List<OilCustomer>
+    @Insert suspend fun addOilCustomer(item: OilCustomer): Long
+    @Update suspend fun updateOilCustomer(item: OilCustomer)
+    @Query("DELETE FROM oil_customers WHERE id=:id") suspend fun deleteOilCustomer(id: Long)
+    @Insert suspend fun addOilSale(item: OilSale): Long
+    @Update suspend fun updateOilSale(item: OilSale)
+    @Query("DELETE FROM oil_sales WHERE id=:id") suspend fun deleteOilSale(id: Long)
+    @Insert suspend fun addOilCollection(item: OilCollection): Long
+    @Update suspend fun updateOilCollection(item: OilCollection)
+    @Query("DELETE FROM oil_collections WHERE id=:id") suspend fun deleteOilCollection(id: Long)
+    @Query("SELECT * FROM oil_sales WHERE customerId=:id ORDER BY saleDate DESC,id DESC") suspend fun oilSales(id: Long): List<OilSale>
+    @Query("SELECT * FROM oil_collections WHERE customerId=:id ORDER BY collectionDate DESC,id DESC") suspend fun oilCollections(id: Long): List<OilCollection>
+    @Query("SELECT COALESCE(SUM(amount),0) FROM oil_sales WHERE customerId=:id") suspend fun oilCustomerSold(id: Long): Double
+    @Query("SELECT COALESCE(SUM(amount),0) FROM oil_collections WHERE customerId=:id") suspend fun oilCustomerCollected(id: Long): Double
+    @Query("SELECT COALESCE(SUM(amount),0) FROM oil_sales") suspend fun totalOilSales(): Double
+    @Query("SELECT COALESCE(SUM(amount),0) FROM oil_collections") suspend fun totalOilCollections(): Double
+    @Query("DELETE FROM oil_purchases") suspend fun deleteAllOilPurchases()
+    @Query("DELETE FROM oil_supplier_payments") suspend fun deleteAllOilSupplierPayments()
+    @Query("DELETE FROM oil_suppliers") suspend fun deleteAllOilSuppliers()
+    @Query("DELETE FROM oil_sales") suspend fun deleteAllOilSales()
+    @Query("DELETE FROM oil_collections") suspend fun deleteAllOilCollections()
+    @Query("DELETE FROM oil_customers") suspend fun deleteAllOilCustomers()
+    @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun restoreOilSuppliers(items: List<OilSupplier>)
+    @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun restoreOilPurchases(items: List<OilPurchase>)
+    @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun restoreOilSupplierPayments(items: List<OilSupplierPayment>)
+    @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun restoreOilCustomers(items: List<OilCustomer>)
+    @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun restoreOilSales(items: List<OilSale>)
+    @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun restoreOilCollections(items: List<OilCollection>)
+
 
     @Query("SELECT * FROM rental_rooms ORDER BY id") suspend fun allRentalRooms(): List<RentalRoom>
     @Insert suspend fun addRentalRoom(item: RentalRoom): Long
@@ -287,13 +347,14 @@ interface ShopDao {
     suspend fun restoreExpenses(items: List<ShopExpense>)
 
     @Transaction
-    suspend fun replaceAllData(products: List<Product>, invoices: List<Invoice>, items: List<InvoiceItem>, expenses: List<ShopExpense>, wholesalers: List<Wholesaler> = emptyList(), purchases: List<WholesalerPurchase> = emptyList(), payments: List<WholesalerPayment> = emptyList(), factories: List<HosieryFactory> = emptyList(), factoryBills: List<HosieryFactoryBill> = emptyList(), factoryPayments: List<HosieryFactoryPayment> = emptyList(), buyers: List<HosieryBuyer> = emptyList(), sales: List<HosierySale> = emptyList(), collections: List<HosieryCollection> = emptyList(), rentalRooms: List<RentalRoom> = emptyList(), roomTenants: List<RoomTenant> = emptyList(), rentPayments: List<RentPayment> = emptyList(), rentalBills: List<RentalElectricityBill> = emptyList(), rentalElectricityPayments: List<RentalElectricityPayment> = emptyList()) {
+    suspend fun replaceAllData(products: List<Product>, invoices: List<Invoice>, items: List<InvoiceItem>, expenses: List<ShopExpense>, wholesalers: List<Wholesaler> = emptyList(), purchases: List<WholesalerPurchase> = emptyList(), payments: List<WholesalerPayment> = emptyList(), factories: List<HosieryFactory> = emptyList(), factoryBills: List<HosieryFactoryBill> = emptyList(), factoryPayments: List<HosieryFactoryPayment> = emptyList(), buyers: List<HosieryBuyer> = emptyList(), sales: List<HosierySale> = emptyList(), collections: List<HosieryCollection> = emptyList(), oilSuppliers: List<OilSupplier> = emptyList(), oilPurchases: List<OilPurchase> = emptyList(), oilSupplierPayments: List<OilSupplierPayment> = emptyList(), oilCustomers: List<OilCustomer> = emptyList(), oilSales: List<OilSale> = emptyList(), oilCollections: List<OilCollection> = emptyList(), rentalRooms: List<RentalRoom> = emptyList(), roomTenants: List<RoomTenant> = emptyList(), rentPayments: List<RentPayment> = emptyList(), rentalBills: List<RentalElectricityBill> = emptyList(), rentalElectricityPayments: List<RentalElectricityPayment> = emptyList()) {
         deleteAllInvoiceItems()
         deleteAllInvoices()
         deleteAllExpenses()
         deleteAllWholesalerPurchases(); deleteAllWholesalerPayments(); deleteAllWholesalers()
         deleteAllHosieryFactoryBills(); deleteAllHosieryFactoryPayments(); deleteAllHosieryFactories()
         deleteAllHosierySales(); deleteAllHosieryCollections(); deleteAllHosieryBuyers()
+        deleteAllOilPurchases(); deleteAllOilSupplierPayments(); deleteAllOilSuppliers(); deleteAllOilSales(); deleteAllOilCollections(); deleteAllOilCustomers()
         deleteAllRentalElectricityPayments(); deleteAllRentalElectricityBills(); deleteAllRentPayments(); deleteAllRoomTenants(); deleteAllRentalRooms()
         deleteAllProducts()
         if (products.isNotEmpty()) restoreProducts(products)
@@ -309,6 +370,12 @@ interface ShopDao {
         if (buyers.isNotEmpty()) restoreHosieryBuyers(buyers)
         if (sales.isNotEmpty()) restoreHosierySales(sales)
         if (collections.isNotEmpty()) restoreHosieryCollections(collections)
+        if (oilSuppliers.isNotEmpty()) restoreOilSuppliers(oilSuppliers)
+        if (oilPurchases.isNotEmpty()) restoreOilPurchases(oilPurchases)
+        if (oilSupplierPayments.isNotEmpty()) restoreOilSupplierPayments(oilSupplierPayments)
+        if (oilCustomers.isNotEmpty()) restoreOilCustomers(oilCustomers)
+        if (oilSales.isNotEmpty()) restoreOilSales(oilSales)
+        if (oilCollections.isNotEmpty()) restoreOilCollections(oilCollections)
         if (rentalRooms.isNotEmpty()) restoreRentalRooms(rentalRooms)
         if (roomTenants.isNotEmpty()) restoreRoomTenants(roomTenants)
         if (rentPayments.isNotEmpty()) restoreRentPayments(rentPayments)
@@ -317,7 +384,7 @@ interface ShopDao {
     }
 }
 
-@Database(entities = [Product::class, Invoice::class, InvoiceItem::class, ShopExpense::class, Wholesaler::class, WholesalerPurchase::class, WholesalerPayment::class, HosieryFactory::class, HosieryFactoryBill::class, HosieryFactoryPayment::class, HosieryBuyer::class, HosierySale::class, HosieryCollection::class, RentalRoom::class, RoomTenant::class, RentPayment::class, RentalElectricityBill::class, RentalElectricityPayment::class], version = 9, exportSchema = false)
+@Database(entities = [Product::class, Invoice::class, InvoiceItem::class, ShopExpense::class, Wholesaler::class, WholesalerPurchase::class, WholesalerPayment::class, HosieryFactory::class, HosieryFactoryBill::class, HosieryFactoryPayment::class, HosieryBuyer::class, HosierySale::class, HosieryCollection::class, RentalRoom::class, RoomTenant::class, RentPayment::class, RentalElectricityBill::class, RentalElectricityPayment::class, OilSupplier::class, OilPurchase::class, OilSupplierPayment::class, OilCustomer::class, OilSale::class, OilCollection::class], version = 10, exportSchema = false)
 abstract class ShopDatabase : RoomDatabase() {
     abstract fun dao(): ShopDao
 
@@ -381,6 +448,24 @@ abstract class ShopDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS oil_suppliers (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, phone TEXT NOT NULL, note TEXT NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS oil_purchases (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, supplierId INTEGER NOT NULL, purchaseDate INTEGER NOT NULL, amount REAL NOT NULL, billNumber TEXT NOT NULL, note TEXT NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_oil_purchases_supplierId ON oil_purchases(supplierId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_oil_purchases_purchaseDate ON oil_purchases(purchaseDate)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS oil_supplier_payments (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, supplierId INTEGER NOT NULL, paymentDate INTEGER NOT NULL, amount REAL NOT NULL, note TEXT NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_oil_supplier_payments_supplierId ON oil_supplier_payments(supplierId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_oil_supplier_payments_paymentDate ON oil_supplier_payments(paymentDate)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS oil_customers (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, phone TEXT NOT NULL, note TEXT NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS oil_sales (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, customerId INTEGER NOT NULL, saleDate INTEGER NOT NULL, amount REAL NOT NULL, billNumber TEXT NOT NULL, note TEXT NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_oil_sales_customerId ON oil_sales(customerId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_oil_sales_saleDate ON oil_sales(saleDate)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS oil_collections (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, customerId INTEGER NOT NULL, collectionDate INTEGER NOT NULL, amount REAL NOT NULL, note TEXT NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_oil_collections_customerId ON oil_collections(customerId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_oil_collections_collectionDate ON oil_collections(collectionDate)")
+            }
+        }
         private val MIGRATION_8_9 = object : Migration(8, 9) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE hosiery_collections ADD COLUMN discount REAL NOT NULL DEFAULT 0.0")
@@ -412,7 +497,7 @@ abstract class ShopDatabase : RoomDatabase() {
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext, ShopDatabase::class.java, "gulati_footwear.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build().also { INSTANCE = it }
             }
     }
 }
