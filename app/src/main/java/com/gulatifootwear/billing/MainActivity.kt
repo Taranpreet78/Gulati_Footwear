@@ -2215,7 +2215,7 @@ class MainActivity : AppCompatActivity() {
                                     for(i in 0 until oilCustomerArray.length()){val x=oilCustomerArray.getJSONObject(i);oilCustomers.add(OilCustomer(id=x.getLong("id"),name=x.getString("name"),phone=x.optString("phone",""),note=x.optString("note","")))}
                                     val oilSales=ArrayList<OilSale>()
                                     val oilSaleArray=json.optJSONArray("oilSales") ?: JSONArray()
-                                    for(i in 0 until oilSaleArray.length()){val x=json.getJSONObject(i);oilSales.add(OilSale(id=x.getLong("id"),customerId=x.getLong("customerId"),saleDate=x.getLong("saleDate"),amount=x.optDouble("amount",0.0),billNumber=x.optString("billNumber",""),note=x.optString("note","")))}
+                                    for(i in 0 until oilSaleArray.length()){val x=oilSaleArray.getJSONObject(i);oilSales.add(OilSale(id=x.getLong("id"),customerId=x.getLong("customerId"),saleDate=x.getLong("saleDate"),amount=x.optDouble("amount",0.0),billNumber=x.optString("billNumber",""),note=x.optString("note","")))}
                                     val oilCollections=ArrayList<OilCollection>()
                                     val oilCollectionArray=json.optJSONArray("oilCollections") ?: JSONArray()
                                     for(i in 0 until oilCollectionArray.length()){val x=oilCollectionArray.getJSONObject(i);oilCollections.add(OilCollection(id=x.getLong("id"),customerId=x.getLong("customerId"),collectionDate=x.getLong("collectionDate"),amount=x.optDouble("amount",0.0),note=x.optString("note","")))}
