@@ -1508,6 +1508,7 @@ class MainActivity : AppCompatActivity() {
                 val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
                 row.addView(Button(this@MainActivity).apply{text="Add purchase";setOnClickListener{oilSupplierEntry(v,true)}})
                 row.addView(Button(this@MainActivity).apply{text="Record payment";setOnClickListener{oilSupplierEntry(v,false)}})
+                row.addView(Button(this@MainActivity).apply{text="Sell item";setOnClickListener{oilSellToSupplier(v)}})
                 row.addView(Button(this@MainActivity).apply{text="Ledger";setOnClickListener{oilSupplierLedger(v)}})
                 c.addView(row)
             }
@@ -1537,8 +1538,11 @@ class MainActivity : AppCompatActivity() {
             customers.forEach{v->
                 val sales=withContext(Dispatchers.IO){dao.oilCustomerSold(v.id)}
                 val received=withContext(Dispatchers.IO){dao.oilCustomerCollected(v.id)}
+                val bills=withContext(Dispatchers.IO){dao.oilSales(v.id)}
+                val cash=bills.filter{it.saleType=="Cash"}.sumOf{it.amount}
+                val credit=bills.filter{it.saleType!="Cash"}.sumOf{it.amount}
                 val c=card();c.addView(label(v.name,18f));if(v.phone.isNotBlank())c.addView(label("Phone: "+v.phone,13f))
-                c.addView(label("Sales bills: "+money(sales)+"\nMoney received: "+money(received)+"\nBalance receivable: "+money(sales-received),15f))
+                c.addView(label("Total sales: "+money(sales)+"\nCash sales: "+money(cash)+"\nBill sales: "+money(credit)+"\nMoney received: "+money(received)+"\nBalance receivable: "+money(sales-received),15f))
                 val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
                 row.addView(Button(this@MainActivity).apply{text="Add sales bill";setOnClickListener{oilCustomerEntry(v,true)}})
                 row.addView(Button(this@MainActivity).apply{text="Record collection";setOnClickListener{oilCustomerEntry(v,false)}})
@@ -1549,11 +1553,35 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun oilCustomerEntry(v:OilCustomer,bill:Boolean) {
-        hosieryEntryDialog(v.name,bill,"Chemical sales bill","Money received from customer") { date,amount,no,note ->
+        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(20,8,20,4)}
+        val mode=Spinner(this);mode.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Bill (Credit)","Cash"))
+        val fmt=SimpleDateFormat("dd-MM-yyyy",Locale.getDefault())
+        var selected=Calendar.getInstance().apply{set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0)}
+        val dateText=label("Date: "+fmt.format(selected.time),15f)
+        panel.addView(Button(this).apply{text="Select date";setOnClickListener{DatePickerDialog(this@MainActivity,{_,y,mo,day->selected=Calendar.getInstance().apply{set(y,mo,day,0,0,0);set(Calendar.MILLISECOND,0)};dateText.text="Date: "+fmt.format(selected.time)},selected.get(Calendar.YEAR),selected.get(Calendar.MONTH),selected.get(Calendar.DAY_OF_MONTH)).show()}})
+        panel.addView(dateText)
+        val amount=field(if(bill)"Sales amount (₹)" else "Amount received (₹)","",InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val number=field("Bill / invoice number (optional)");val note=field("Note (optional)")
+        if(bill){panel.addView(label("Sale type"));panel.addView(mode)}
+        panel.addView(amount);if(bill)panel.addView(number);panel.addView(note)
+        val dlg=AlertDialog.Builder(this).setTitle(if(bill)"Add sales bill • "+v.name else "Record collection • "+v.name).setView(panel).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create()
+        dlg.setOnShowListener{dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+            val value=amount.text.toString().toDoubleOrNull()
+            if(value==null||value<=0){amount.error="Enter valid amount";return@setOnClickListener}
+            val saleMode=if(mode.selectedItemPosition==1)"Cash" else "Bill";dlg.dismiss()
             lifecycleScope.launch{withContext(Dispatchers.IO){
-                if(bill)dao.addOilSale(OilSale(customerId=v.id,saleDate=date,amount=amount,billNumber=no,note=note))
-                else dao.addOilCollection(OilCollection(customerId=v.id,collectionDate=date,amount=amount,note=note))
-            };toast(if(bill)"Sales bill saved" else "Collection recorded");oilCustomerScreen()}
+                if(bill){dao.addOilSale(OilSale(customerId=v.id,saleDate=selected.timeInMillis,amount=value,billNumber=number.text.toString().trim(),note=note.text.toString().trim(),saleType=saleMode));if(saleMode=="Cash")dao.addOilCollection(OilCollection(customerId=v.id,collectionDate=selected.timeInMillis,amount=value,note="Cash sale received"))}
+                else dao.addOilCollection(OilCollection(customerId=v.id,collectionDate=selected.timeInMillis,amount=value,note=note.text.toString().trim()))
+            };toast(if(bill)"$saleMode sale saved" else "Collection recorded");oilCustomerScreen()}
+        }}
+        dlg.show()
+    }
+
+    private fun oilSellToSupplier(s:OilSupplier) {
+        lifecycleScope.launch {
+            val customer=withContext(Dispatchers.IO){dao.allOilCustomers().firstOrNull{it.name.trim().equals(s.name.trim(),true)}}
+                ?: withContext(Dispatchers.IO){val id=dao.addOilCustomer(OilCustomer(name=s.name,phone=s.phone,note=s.note));OilCustomer(id=id,name=s.name,phone=s.phone,note=s.note)}
+            oilCustomerEntry(customer,true)
         }
     }
 
@@ -2012,7 +2040,7 @@ class MainActivity : AppCompatActivity() {
                         json.put("oilPurchases",JSONArray().apply{oilPurchases.forEach{put(JSONObject().put("id",it.id).put("supplierId",it.supplierId).put("purchaseDate",it.purchaseDate).put("amount",it.amount).put("billNumber",it.billNumber).put("note",it.note))}})
                         json.put("oilSupplierPayments",JSONArray().apply{oilSupplierPayments.forEach{put(JSONObject().put("id",it.id).put("supplierId",it.supplierId).put("paymentDate",it.paymentDate).put("amount",it.amount).put("note",it.note))}})
                         json.put("oilCustomers",JSONArray().apply{oilCustomers.forEach{put(JSONObject().put("id",it.id).put("name",it.name).put("phone",it.phone).put("note",it.note))}})
-                        json.put("oilSales",JSONArray().apply{oilSales.forEach{put(JSONObject().put("id",it.id).put("customerId",it.customerId).put("saleDate",it.saleDate).put("amount",it.amount).put("billNumber",it.billNumber).put("note",it.note))}})
+                        json.put("oilSales",JSONArray().apply{oilSales.forEach{put(JSONObject().put("id",it.id).put("customerId",it.customerId).put("saleDate",it.saleDate).put("amount",it.amount).put("billNumber",it.billNumber).put("note",it.note).put("saleType",it.saleType))}})
                         json.put("oilCollections",JSONArray().apply{oilCollections.forEach{put(JSONObject().put("id",it.id).put("customerId",it.customerId).put("collectionDate",it.collectionDate).put("amount",it.amount).put("note",it.note))}})
 
 
@@ -2251,7 +2279,7 @@ class MainActivity : AppCompatActivity() {
                                     for(i in 0 until oilCustomerArray.length()){val x=oilCustomerArray.getJSONObject(i);oilCustomers.add(OilCustomer(id=x.getLong("id"),name=x.getString("name"),phone=x.optString("phone",""),note=x.optString("note","")))}
                                     val oilSales=ArrayList<OilSale>()
                                     val oilSaleArray=json.optJSONArray("oilSales") ?: JSONArray()
-                                    for(i in 0 until oilSaleArray.length()){val x=oilSaleArray.getJSONObject(i);oilSales.add(OilSale(id=x.getLong("id"),customerId=x.getLong("customerId"),saleDate=x.getLong("saleDate"),amount=x.optDouble("amount",0.0),billNumber=x.optString("billNumber",""),note=x.optString("note","")))}
+                                    for(i in 0 until oilSaleArray.length()){val x=oilSaleArray.getJSONObject(i);oilSales.add(OilSale(id=x.getLong("id"),customerId=x.getLong("customerId"),saleDate=x.getLong("saleDate"),amount=x.optDouble("amount",0.0),billNumber=x.optString("billNumber",""),note=x.optString("note",""),saleType=x.optString("saleType","Bill")))}
                                     val oilCollections=ArrayList<OilCollection>()
                                     val oilCollectionArray=json.optJSONArray("oilCollections") ?: JSONArray()
                                     for(i in 0 until oilCollectionArray.length()){val x=oilCollectionArray.getJSONObject(i);oilCollections.add(OilCollection(id=x.getLong("id"),customerId=x.getLong("customerId"),collectionDate=x.getLong("collectionDate"),amount=x.optDouble("amount",0.0),note=x.optString("note","")))}
