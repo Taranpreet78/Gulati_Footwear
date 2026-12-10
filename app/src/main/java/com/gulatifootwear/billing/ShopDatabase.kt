@@ -92,6 +92,8 @@ data class OilCustomer(@PrimaryKey(autoGenerate = true) val id: Long = 0, val na
 data class OilSale(@PrimaryKey(autoGenerate = true) val id: Long = 0, val customerId: Long, val saleDate: Long, val amount: Double, val billNumber: String = "", val note: String = "", val saleType: String = "Bill")
 @Entity(tableName = "oil_collections", indices = [Index("customerId"), Index("collectionDate")])
 data class OilCollection(@PrimaryKey(autoGenerate = true) val id: Long = 0, val customerId: Long, val collectionDate: Long, val amount: Double, val note: String = "", val collectionType: String = "Cash")
+@Entity(tableName = "oil_returns", indices = [Index("customerId"), Index("returnDate")])
+data class OilReturn(@PrimaryKey(autoGenerate = true) val id: Long = 0, val customerId: Long, val returnDate: Long, val amount: Double, val billNumber: String = "", val note: String = "", val returnType: String = "Bill")
 
 @Entity(tableName = "rental_rooms")
 data class RentalRoom(@PrimaryKey(autoGenerate = true) val id: Long = 0, val roomName: String, val createdAt: Long = System.currentTimeMillis())
@@ -133,8 +135,12 @@ interface ShopDao {
     @Insert suspend fun addOilCollection(item: OilCollection): Long
     @Update suspend fun updateOilCollection(item: OilCollection)
     @Query("DELETE FROM oil_collections WHERE id=:id") suspend fun deleteOilCollection(id: Long)
+    @Insert suspend fun addOilReturn(item: OilReturn): Long
+    @Update suspend fun updateOilReturn(item: OilReturn)
+    @Query("DELETE FROM oil_returns WHERE id=:id") suspend fun deleteOilReturn(id: Long)
     @Query("SELECT * FROM oil_sales WHERE customerId=:id ORDER BY saleDate DESC,id DESC") suspend fun oilSales(id: Long): List<OilSale>
     @Query("SELECT * FROM oil_collections WHERE customerId=:id ORDER BY collectionDate DESC,id DESC") suspend fun oilCollections(id: Long): List<OilCollection>
+    @Query("SELECT * FROM oil_returns WHERE customerId=:id ORDER BY returnDate DESC,id DESC") suspend fun oilReturns(id: Long): List<OilReturn>
     @Query("SELECT COALESCE(SUM(amount),0) FROM oil_sales WHERE customerId=:id") suspend fun oilCustomerSold(id: Long): Double
     @Query("SELECT COALESCE(SUM(amount),0) FROM oil_collections WHERE customerId=:id") suspend fun oilCustomerCollected(id: Long): Double
     @Query("SELECT COALESCE(SUM(amount),0) FROM oil_sales") suspend fun totalOilSales(): Double
@@ -144,6 +150,7 @@ interface ShopDao {
     @Query("DELETE FROM oil_suppliers") suspend fun deleteAllOilSuppliers()
     @Query("DELETE FROM oil_sales") suspend fun deleteAllOilSales()
     @Query("DELETE FROM oil_collections") suspend fun deleteAllOilCollections()
+    @Query("DELETE FROM oil_returns") suspend fun deleteAllOilReturns()
     @Query("DELETE FROM oil_customers") suspend fun deleteAllOilCustomers()
     @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun restoreOilSuppliers(items: List<OilSupplier>)
     @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun restoreOilPurchases(items: List<OilPurchase>)
@@ -151,6 +158,7 @@ interface ShopDao {
     @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun restoreOilCustomers(items: List<OilCustomer>)
     @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun restoreOilSales(items: List<OilSale>)
     @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun restoreOilCollections(items: List<OilCollection>)
+    @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun restoreOilReturns(items: List<OilReturn>)
 
 
     @Query("SELECT * FROM rental_rooms ORDER BY id") suspend fun allRentalRooms(): List<RentalRoom>
@@ -347,14 +355,14 @@ interface ShopDao {
     suspend fun restoreExpenses(items: List<ShopExpense>)
 
     @Transaction
-    suspend fun replaceAllData(products: List<Product>, invoices: List<Invoice>, items: List<InvoiceItem>, expenses: List<ShopExpense>, wholesalers: List<Wholesaler> = emptyList(), purchases: List<WholesalerPurchase> = emptyList(), payments: List<WholesalerPayment> = emptyList(), factories: List<HosieryFactory> = emptyList(), factoryBills: List<HosieryFactoryBill> = emptyList(), factoryPayments: List<HosieryFactoryPayment> = emptyList(), buyers: List<HosieryBuyer> = emptyList(), sales: List<HosierySale> = emptyList(), collections: List<HosieryCollection> = emptyList(), oilSuppliers: List<OilSupplier> = emptyList(), oilPurchases: List<OilPurchase> = emptyList(), oilSupplierPayments: List<OilSupplierPayment> = emptyList(), oilCustomers: List<OilCustomer> = emptyList(), oilSales: List<OilSale> = emptyList(), oilCollections: List<OilCollection> = emptyList(), rentalRooms: List<RentalRoom> = emptyList(), roomTenants: List<RoomTenant> = emptyList(), rentPayments: List<RentPayment> = emptyList(), rentalBills: List<RentalElectricityBill> = emptyList(), rentalElectricityPayments: List<RentalElectricityPayment> = emptyList()) {
+    suspend fun replaceAllData(products: List<Product>, invoices: List<Invoice>, items: List<InvoiceItem>, expenses: List<ShopExpense>, wholesalers: List<Wholesaler> = emptyList(), purchases: List<WholesalerPurchase> = emptyList(), payments: List<WholesalerPayment> = emptyList(), factories: List<HosieryFactory> = emptyList(), factoryBills: List<HosieryFactoryBill> = emptyList(), factoryPayments: List<HosieryFactoryPayment> = emptyList(), buyers: List<HosieryBuyer> = emptyList(), sales: List<HosierySale> = emptyList(), collections: List<HosieryCollection> = emptyList(), oilSuppliers: List<OilSupplier> = emptyList(), oilPurchases: List<OilPurchase> = emptyList(), oilSupplierPayments: List<OilSupplierPayment> = emptyList(), oilCustomers: List<OilCustomer> = emptyList(), oilSales: List<OilSale> = emptyList(), oilCollections: List<OilCollection> = emptyList(), oilReturns: List<OilReturn> = emptyList(), rentalRooms: List<RentalRoom> = emptyList(), roomTenants: List<RoomTenant> = emptyList(), rentPayments: List<RentPayment> = emptyList(), rentalBills: List<RentalElectricityBill> = emptyList(), rentalElectricityPayments: List<RentalElectricityPayment> = emptyList()) {
         deleteAllInvoiceItems()
         deleteAllInvoices()
         deleteAllExpenses()
         deleteAllWholesalerPurchases(); deleteAllWholesalerPayments(); deleteAllWholesalers()
         deleteAllHosieryFactoryBills(); deleteAllHosieryFactoryPayments(); deleteAllHosieryFactories()
         deleteAllHosierySales(); deleteAllHosieryCollections(); deleteAllHosieryBuyers()
-        deleteAllOilPurchases(); deleteAllOilSupplierPayments(); deleteAllOilSuppliers(); deleteAllOilSales(); deleteAllOilCollections(); deleteAllOilCustomers()
+        deleteAllOilPurchases(); deleteAllOilSupplierPayments(); deleteAllOilSuppliers(); deleteAllOilSales(); deleteAllOilCollections(); deleteAllOilReturns(); deleteAllOilCustomers()
         deleteAllRentalElectricityPayments(); deleteAllRentalElectricityBills(); deleteAllRentPayments(); deleteAllRoomTenants(); deleteAllRentalRooms()
         deleteAllProducts()
         if (products.isNotEmpty()) restoreProducts(products)
@@ -376,6 +384,7 @@ interface ShopDao {
         if (oilCustomers.isNotEmpty()) restoreOilCustomers(oilCustomers)
         if (oilSales.isNotEmpty()) restoreOilSales(oilSales)
         if (oilCollections.isNotEmpty()) restoreOilCollections(oilCollections)
+        if (oilReturns.isNotEmpty()) restoreOilReturns(oilReturns)
         if (rentalRooms.isNotEmpty()) restoreRentalRooms(rentalRooms)
         if (roomTenants.isNotEmpty()) restoreRoomTenants(roomTenants)
         if (rentPayments.isNotEmpty()) restoreRentPayments(rentPayments)
@@ -384,7 +393,7 @@ interface ShopDao {
     }
 }
 
-@Database(entities = [Product::class, Invoice::class, InvoiceItem::class, ShopExpense::class, Wholesaler::class, WholesalerPurchase::class, WholesalerPayment::class, HosieryFactory::class, HosieryFactoryBill::class, HosieryFactoryPayment::class, HosieryBuyer::class, HosierySale::class, HosieryCollection::class, RentalRoom::class, RoomTenant::class, RentPayment::class, RentalElectricityBill::class, RentalElectricityPayment::class, OilSupplier::class, OilPurchase::class, OilSupplierPayment::class, OilCustomer::class, OilSale::class, OilCollection::class], version = 13, exportSchema = false)
+@Database(entities = [Product::class, Invoice::class, InvoiceItem::class, ShopExpense::class, Wholesaler::class, WholesalerPurchase::class, WholesalerPayment::class, HosieryFactory::class, HosieryFactoryBill::class, HosieryFactoryPayment::class, HosieryBuyer::class, HosierySale::class, HosieryCollection::class, RentalRoom::class, RoomTenant::class, RentPayment::class, RentalElectricityBill::class, RentalElectricityPayment::class, OilSupplier::class, OilPurchase::class, OilSupplierPayment::class, OilCustomer::class, OilSale::class, OilCollection::class, OilReturn::class], version = 14, exportSchema = false)
 abstract class ShopDatabase : RoomDatabase() {
     abstract fun dao(): ShopDao
 
@@ -448,6 +457,13 @@ abstract class ShopDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS oil_returns (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, customerId INTEGER NOT NULL, returnDate INTEGER NOT NULL, amount REAL NOT NULL, billNumber TEXT NOT NULL, note TEXT NOT NULL, returnType TEXT NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_oil_returns_customerId ON oil_returns(customerId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_oil_returns_returnDate ON oil_returns(returnDate)")
+            }
+        }
         private val MIGRATION_12_13 = object : Migration(12, 13) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE oil_purchases ADD COLUMN purchaseType TEXT NOT NULL DEFAULT 'Bill'")
@@ -513,7 +529,7 @@ abstract class ShopDatabase : RoomDatabase() {
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext, ShopDatabase::class.java, "gulati_footwear.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14).build().also { INSTANCE = it }
             }
     }
 }
