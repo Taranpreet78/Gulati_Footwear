@@ -1473,9 +1473,10 @@ class MainActivity : AppCompatActivity() {
             val cashPaid=allPayments.filter{it.paymentType=="Cash"}.sumOf{it.amount}
             val sales=withContext(Dispatchers.IO){dao.totalOilSales()}
             val collected=withContext(Dispatchers.IO){dao.totalOilCollections()}
+            val customerReturns=withContext(Dispatchers.IO){dao.allOilCustomers().flatMap{dao.oilReturns(it.id)}.sumOf{it.amount}}
             statCard("TOTAL CHEMICAL PURCHASES",money(purchases),"Bill "+money(billPurchase)+" • Cash "+money(cashPurchase)+" • Paid "+money(paid)+" • Balance "+money(purchases-paid))
             statCard("SUPPLIER PAYMENTS BY TYPE",money(paid),"Bill payment "+money(billPaid)+" • Cash payment "+money(cashPaid))
-            statCard("TOTAL CHEMICAL SALES",money(sales),"Received "+money(collected)+" • Receivable "+money(sales-collected))
+            statCard("TOTAL CHEMICAL SALES",money(sales),"Returns "+money(customerReturns)+" • Received "+money(collected)+" • Receivable "+money(sales-customerReturns-collected))
         }
         button("📦  Purchase accounts • Chemical suppliers",{oilSupplierScreen()})
         button("🧾  Sales accounts • Customers / parties",{oilCustomerScreen()})
