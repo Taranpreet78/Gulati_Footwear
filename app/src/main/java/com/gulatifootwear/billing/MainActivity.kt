@@ -1462,11 +1462,19 @@ class MainActivity : AppCompatActivity() {
     private fun oilChemicalScreen() {
         baseScreen("Gulati Oils and Chemicals")
         lifecycleScope.launch {
-            val purchases=withContext(Dispatchers.IO){dao.totalOilPurchases()}
-            val paid=withContext(Dispatchers.IO){dao.totalOilSupplierPayments()}
+            val supplierData=withContext(Dispatchers.IO){dao.allOilSuppliers().map{supplier->Pair(dao.oilPurchases(supplier.id),dao.oilSupplierPayments(supplier.id))}}
+            val allPurchases=supplierData.flatMap{it.first}
+            val allPayments=supplierData.flatMap{it.second}
+            val purchases=allPurchases.sumOf{it.amount}
+            val paid=allPayments.sumOf{it.amount}
+            val billPurchase=allPurchases.filter{it.purchaseType=="Bill"}.sumOf{it.amount}
+            val cashPurchase=allPurchases.filter{it.purchaseType=="Cash"}.sumOf{it.amount}
+            val billPaid=allPayments.filter{it.paymentType=="Bill"}.sumOf{it.amount}
+            val cashPaid=allPayments.filter{it.paymentType=="Cash"}.sumOf{it.amount}
             val sales=withContext(Dispatchers.IO){dao.totalOilSales()}
             val collected=withContext(Dispatchers.IO){dao.totalOilCollections()}
-            statCard("TOTAL CHEMICAL PURCHASES",money(purchases),"Paid "+money(paid)+" • Payable "+money(purchases-paid))
+            statCard("TOTAL CHEMICAL PURCHASES",money(purchases),"Bill "+money(billPurchase)+" • Cash "+money(cashPurchase)+" • Paid "+money(paid)+" • Balance "+money(purchases-paid))
+            statCard("SUPPLIER PAYMENTS BY TYPE",money(paid),"Bill payment "+money(billPaid)+" • Cash payment "+money(cashPaid))
             statCard("TOTAL CHEMICAL SALES",money(sales),"Received "+money(collected)+" • Receivable "+money(sales-collected))
         }
         button("📦  Purchase accounts • Chemical suppliers",{oilSupplierScreen()})
@@ -1496,9 +1504,16 @@ class MainActivity : AppCompatActivity() {
         button("+ Add chemical supplier",{oilPartyDialog(true)})
         lifecycleScope.launch {
             val suppliers=withContext(Dispatchers.IO){dao.allOilSuppliers()}
-            val total=withContext(Dispatchers.IO){dao.totalOilPurchases()}
-            val paid=withContext(Dispatchers.IO){dao.totalOilSupplierPayments()}
-            statCard("TOTAL PURCHASE AMOUNT",money(total),"Paid "+money(paid)+" • Balance payable "+money(total-paid))
+            val allPurchases=withContext(Dispatchers.IO){suppliers.flatMap{dao.oilPurchases(it.id)}}
+            val allPayments=withContext(Dispatchers.IO){suppliers.flatMap{dao.oilSupplierPayments(it.id)}}
+            val total=allPurchases.sumOf{it.amount}
+            val paid=allPayments.sumOf{it.amount}
+            val billTotal=allPurchases.filter{it.purchaseType=="Bill"}.sumOf{it.amount}
+            val cashTotal=allPurchases.filter{it.purchaseType=="Cash"}.sumOf{it.amount}
+            val billPaid=allPayments.filter{it.paymentType=="Bill"}.sumOf{it.amount}
+            val cashPaid=allPayments.filter{it.paymentType=="Cash"}.sumOf{it.amount}
+            statCard("TOTAL PURCHASE AMOUNT",money(total),"Bill "+money(billTotal)+" • Cash "+money(cashTotal)+" • Balance "+money(total-paid))
+            statCard("TOTAL PAYMENTS",money(paid),"Bill payment "+money(billPaid)+" • Cash payment "+money(cashPaid))
             if(suppliers.isEmpty())body.addView(label("No chemical suppliers added yet."))
             suppliers.forEach{v->
                 val purchases=withContext(Dispatchers.IO){dao.oilPurchases(v.id)}
