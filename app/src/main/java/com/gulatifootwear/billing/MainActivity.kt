@@ -1632,6 +1632,31 @@ class MainActivity : AppCompatActivity() {
         dlg.show()
     }
 
+    private fun oilSaleEditEntry(v:OilCustomer,existing:OilSale) {
+        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(20,8,20,4)}
+        val category=Spinner(this)
+        category.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,listOf("Bill","Cash (without bill)"))
+        category.setSelection(if(existing.saleType=="Cash")1 else 0)
+        val fmt=SimpleDateFormat("dd-MM-yyyy",Locale.getDefault())
+        var selected=Calendar.getInstance().apply{timeInMillis=existing.saleDate}
+        val dateText=label("Date: "+fmt.format(selected.time),15f)
+        panel.addView(Button(this).apply{text="Select date";setOnClickListener{DatePickerDialog(this@MainActivity,{_,y,mo,day->selected=Calendar.getInstance().apply{set(y,mo,day,0,0,0);set(Calendar.MILLISECOND,0)};dateText.text="Date: "+fmt.format(selected.time)},selected.get(Calendar.YEAR),selected.get(Calendar.MONTH),selected.get(Calendar.DAY_OF_MONTH)).show()}})
+        panel.addView(dateText)
+        panel.addView(label("Sale category"));panel.addView(category)
+        val amount=field("Sales amount (₹)",existing.amount.toString(),InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val number=field("Bill / invoice number (optional)",existing.billNumber)
+        val note=field("Note (optional)",existing.note)
+        panel.addView(amount);panel.addView(number);panel.addView(note)
+        val dlg=AlertDialog.Builder(this).setTitle("Edit sales entry • "+v.name).setView(panel).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create()
+        dlg.setOnShowListener{dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+            val value=amount.text.toString().toDoubleOrNull()
+            if(value==null||value<=0){amount.error="Enter valid amount";return@setOnClickListener}
+            val type=if(category.selectedItemPosition==0)"Bill" else "Cash"
+            lifecycleScope.launch{withContext(Dispatchers.IO){dao.updateOilSale(existing.copy(saleDate=selected.timeInMillis,amount=value,billNumber=number.text.toString().trim(),note=note.text.toString().trim(),saleType=type))};dlg.dismiss();toast("$type sale updated");oilCustomerLedger(v)}
+        }}
+        dlg.show()
+    }
+
     private fun oilReturnEntry(v:OilCustomer,existing:OilReturn?=null) {
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(20,8,20,4)}
         val category=Spinner(this)
@@ -1788,7 +1813,7 @@ class MainActivity : AppCompatActivity() {
                 val c=card();c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(b.saleDate)),12f))
                 c.addView(label("Sales bill • "+b.billNumber.ifBlank{"Bill"},15f));c.addView(label("Amount: "+money(b.amount),14f))
                 val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL}
-                row.addView(Button(this@MainActivity).apply{text="Edit";setOnClickListener{hosieryEntryDialog(v.name,true,"Edit sales bill","",b.saleDate,b.amount,b.billNumber,b.note){date,amount,no,note->lifecycleScope.launch{withContext(Dispatchers.IO){dao.updateOilSale(b.copy(saleDate=date,amount=amount,billNumber=no,note=note))};oilCustomerLedger(v)}}}})
+                row.addView(Button(this@MainActivity).apply{text="Edit";setOnClickListener{oilSaleEditEntry(v,b)}})
                 row.addView(Button(this@MainActivity).apply{text="Delete";setOnClickListener{AlertDialog.Builder(this@MainActivity).setMessage("Delete this sales bill?").setNegativeButton("No",null).setPositiveButton("Yes"){_,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.deleteOilSale(b.id)};oilCustomerLedger(v)}}.show()}})
                 c.addView(row)
             }
