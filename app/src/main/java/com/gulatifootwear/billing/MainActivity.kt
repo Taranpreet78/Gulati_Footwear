@@ -1806,34 +1806,39 @@ class MainActivity : AppCompatActivity() {
             val cashCollections=collections.filter{it.collectionType=="Cash"}.sumOf{it.amount}
             statCard("BALANCE TO COLLECT",money(total-returned-received),"Sales "+money(total)+" • Returns "+money(returned)+" • Received "+money(received))
             val categorySummary=card()
-            categorySummary.addView(label("BILL BALANCE: "+money(billSales-billReturns-billCollections)+"\nCASH / WITHOUT BILL BALANCE: "+money(cashSales-cashReturns-cashCollections),15f))
-            oilLedgerSummary(bills.map{Triple(it.saleDate,Pair(it.saleType+" sale • "+it.billNumber.ifBlank{"No bill no."},it.amount),true)}+returns.map{Triple(it.returnDate,Pair(it.returnType+" customer return • "+it.billNumber,it.amount),false)}+collections.map{Triple(it.collectionDate,Pair(it.collectionType+" collection",it.amount),false)},"Debit total (Sales)","Credit total (Returns + Collections)")
-            body.addView(label("SALES BILLS",17f))
-            bills.forEach{b->
-                val c=card();c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(b.saleDate)),12f))
-                c.addView(label("Sales bill • "+b.billNumber.ifBlank{"Bill"},15f));c.addView(label("Amount: "+money(b.amount),14f))
-                val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL}
-                row.addView(Button(this@MainActivity).apply{text="Edit";setOnClickListener{oilSaleEditEntry(v,b)}})
-                row.addView(Button(this@MainActivity).apply{text="Delete";setOnClickListener{AlertDialog.Builder(this@MainActivity).setMessage("Delete this sales bill?").setNegativeButton("No",null).setPositiveButton("Yes"){_,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.deleteOilSale(b.id)};oilCustomerLedger(v)}}.show()}})
-                c.addView(row)
+            categorySummary.addView(label("BILL SALES AMOUNT: "+money(billSales)+"\nCASH / WITHOUT BILL SALES AMOUNT: "+money(cashSales)+"\nBILL BALANCE: "+money(billSales-billReturns-billCollections)+"\nCASH / WITHOUT BILL BALANCE: "+money(cashSales-cashReturns-cashCollections),15f))
+            fun showSaleCategory(title:String,type:String) {
+                val categorySales=bills.filter{it.saleType==type}
+                val categoryReturns=returns.filter{it.returnType==type}
+                val categoryCollections=collections.filter{it.collectionType==type}
+                body.addView(label(title+" • TOTAL: "+money(categorySales.sumOf{it.amount}),17f))
+                oilLedgerSummary(categorySales.map{Triple(it.saleDate,Pair("Sale • "+it.billNumber.ifBlank{if(type=="Bill")"Bill" else "Cash / without bill"},it.amount),true)}+categoryReturns.map{Triple(it.returnDate,Pair("Customer return",it.amount),false)}+categoryCollections.map{Triple(it.collectionDate,Pair("Collection",it.amount),false)},"Sales total","Returns + Collections")
+                categorySales.sortedByDescending{it.saleDate}.forEach{b->
+                    val c=card();c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(b.saleDate)),12f))
+                    c.addView(label(if(type=="Bill")"Bill sale • "+b.billNumber.ifBlank{"Bill"} else "Cash sale (without bill)",15f));c.addView(label("Amount: "+money(b.amount),14f))
+                    val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL}
+                    row.addView(Button(this@MainActivity).apply{text="Edit";setOnClickListener{oilSaleEditEntry(v,b)}})
+                    row.addView(Button(this@MainActivity).apply{text="Delete";setOnClickListener{AlertDialog.Builder(this@MainActivity).setMessage("Delete this sales entry?").setNegativeButton("No",null).setPositiveButton("Yes"){_,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.deleteOilSale(b.id)};oilCustomerLedger(v)}}.show()}})
+                    c.addView(row)
+                }
+                categoryReturns.sortedByDescending{it.returnDate}.forEach{r->
+                    val c=card();c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(r.returnDate)),12f))
+                    c.addView(label("Customer return • "+r.billNumber.ifBlank{type+" return"},15f));c.addView(label("Return amount: "+money(r.amount),14f))
+                    val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL}
+                    row.addView(Button(this@MainActivity).apply{text="Edit";setOnClickListener{oilReturnEntry(v,r)}})
+                    row.addView(Button(this@MainActivity).apply{text="Delete";setOnClickListener{AlertDialog.Builder(this@MainActivity).setMessage("Delete this customer return?").setNegativeButton("No",null).setPositiveButton("Yes"){_,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.deleteOilReturn(r.id)};oilCustomerLedger(v)}}.show()}})
+                    c.addView(row)
+                }
+                categoryCollections.sortedByDescending{it.collectionDate}.forEach{p->
+                    val c=card();c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(p.collectionDate)),12f));c.addView(label("Collection • "+money(p.amount),14f))
+                    val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL}
+                    row.addView(Button(this@MainActivity).apply{text="Edit";setOnClickListener{hosieryEntryDialog(v.name,false,"","Edit collection",p.collectionDate,p.amount,"",p.note){date,amount,_,note->lifecycleScope.launch{withContext(Dispatchers.IO){dao.updateOilCollection(p.copy(collectionDate=date,amount=amount,note=note,collectionType=type))};oilCustomerLedger(v)}}}})
+                    row.addView(Button(this@MainActivity).apply{text="Delete";setOnClickListener{AlertDialog.Builder(this@MainActivity).setMessage("Delete this collection?").setNegativeButton("No",null).setPositiveButton("Yes"){_,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.deleteOilCollection(p.id)};oilCustomerLedger(v)}}.show()}})
+                    c.addView(row)
+                }
             }
-            body.addView(label("CUSTOMER RETURNS",17f))
-            returns.forEach{r->
-                val c=card();c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(r.returnDate)),12f))
-                c.addView(label(r.returnType+" return • "+r.billNumber.ifBlank{"No bill number"},15f));c.addView(label("Return amount: "+money(r.amount),14f))
-                val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL}
-                row.addView(Button(this@MainActivity).apply{text="Edit";setOnClickListener{oilReturnEntry(v,r)}})
-                row.addView(Button(this@MainActivity).apply{text="Delete";setOnClickListener{AlertDialog.Builder(this@MainActivity).setMessage("Delete this customer return?").setNegativeButton("No",null).setPositiveButton("Yes"){_,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.deleteOilReturn(r.id)};oilCustomerLedger(v)}}.show()}})
-                c.addView(row)
-            }
-            body.addView(label("COLLECTION RECORDS",17f))
-            collections.forEach{p->
-                val c=card();c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(p.collectionDate)),12f));c.addView(label(p.collectionType+" collection: "+money(p.amount),14f))
-                val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL}
-                row.addView(Button(this@MainActivity).apply{text="Edit";setOnClickListener{hosieryEntryDialog(v.name,false,"","Edit collection",p.collectionDate,p.amount,"",p.note){date,amount,_,note->lifecycleScope.launch{withContext(Dispatchers.IO){dao.updateOilCollection(p.copy(collectionDate=date,amount=amount,note=note))};oilCustomerLedger(v)}}}})
-                row.addView(Button(this@MainActivity).apply{text="Delete";setOnClickListener{AlertDialog.Builder(this@MainActivity).setMessage("Delete this collection?").setNegativeButton("No",null).setPositiveButton("Yes"){_,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.deleteOilCollection(p.id)};oilCustomerLedger(v)}}.show()}})
-                c.addView(row)
-            }
+            showSaleCategory("BILL LEDGER","Bill")
+            showSaleCategory("CASH / WITHOUT BILL LEDGER","Cash")
         }
     }
 
