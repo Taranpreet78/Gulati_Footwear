@@ -1643,17 +1643,44 @@ class MainActivity : AppCompatActivity() {
         panel.addView(Button(this).apply{text="Select date";setOnClickListener{DatePickerDialog(this@MainActivity,{_,y,mo,day->selected=Calendar.getInstance().apply{set(y,mo,day,0,0,0);set(Calendar.MILLISECOND,0)};dateText.text="Date: "+fmt.format(selected.time)},selected.get(Calendar.YEAR),selected.get(Calendar.MONTH),selected.get(Calendar.DAY_OF_MONTH)).show()}})
         panel.addView(dateText)
         panel.addView(label("Sale category"));panel.addView(category)
-        val amount=field("Sales amount (₹)",existing.amount.toString(),InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val amount=field("Sales amount before GST (₹)",existing.amount.toString(),InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val gst=field("GST percentage (%)", "0",InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val gstPreview=label("",14f)
         val number=field("Bill / invoice number (optional)",existing.billNumber)
         val note=field("Note (optional)",existing.note)
-        panel.addView(amount);panel.addView(number);panel.addView(note)
+        panel.addView(amount);panel.addView(gst);panel.addView(gstPreview);panel.addView(number);panel.addView(note)
+        fun refreshGst() {
+            val isBill=category.selectedItemPosition==0
+            gst.visibility=if(isBill)View.VISIBLE else View.GONE
+            gstPreview.visibility=if(isBill)View.VISIBLE else View.GONE
+            val base=amount.text.toString().toDoubleOrNull()?:0.0
+            val rate=gst.text.toString().toDoubleOrNull()?:0.0
+            val tax=base*rate/100.0
+            gstPreview.text="GST amount: "+money(tax)+"\nFinal bill amount (including GST): "+money(base+tax)
+        }
+        category.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent:android.widget.AdapterView<*>?) {}
+            override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long) { refreshGst() }
+        }
+        val watcher=object:TextWatcher {
+            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) { refreshGst() }
+            override fun afterTextChanged(s:Editable?) {}
+        }
+        amount.addTextChangedListener(watcher);gst.addTextChangedListener(watcher)
         val dlg=AlertDialog.Builder(this).setTitle("Edit sales entry • "+v.name).setView(panel).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create()
-        dlg.setOnShowListener{dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
-            val value=amount.text.toString().toDoubleOrNull()
-            if(value==null||value<=0){amount.error="Enter valid amount";return@setOnClickListener}
-            val type=if(category.selectedItemPosition==0)"Bill" else "Cash"
-            lifecycleScope.launch{withContext(Dispatchers.IO){dao.updateOilSale(existing.copy(saleDate=selected.timeInMillis,amount=value,billNumber=number.text.toString().trim(),note=note.text.toString().trim(),saleType=type))};dlg.dismiss();toast("$type sale updated");oilCustomerLedger(v)}
-        }}
+        dlg.setOnShowListener{
+            refreshGst()
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+                val base=amount.text.toString().toDoubleOrNull()
+                if(base==null||base<=0){amount.error="Enter valid amount";return@setOnClickListener}
+                val type=if(category.selectedItemPosition==0)"Bill" else "Cash"
+                val rate=if(type=="Bill")gst.text.toString().toDoubleOrNull()?:0.0 else 0.0
+                if(rate<0||rate>100){gst.error="Enter GST between 0 and 100";return@setOnClickListener}
+                val finalAmount=if(type=="Bill")base+(base*rate/100.0) else base
+                lifecycleScope.launch{withContext(Dispatchers.IO){dao.updateOilSale(existing.copy(saleDate=selected.timeInMillis,amount=finalAmount,billNumber=number.text.toString().trim(),note=note.text.toString().trim(),saleType=type))};dlg.dismiss();toast("$type sale updated. Final amount: "+money(finalAmount));oilCustomerLedger(v)}
+            }
+        }
         dlg.show()
     }
 
