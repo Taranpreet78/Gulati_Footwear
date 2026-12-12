@@ -1622,7 +1622,7 @@ class MainActivity : AppCompatActivity() {
         dlg.setOnShowListener{dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
             val value=amount.text.toString().toDoubleOrNull()
             if(value==null||value<=0){amount.error="Enter valid amount";return@setOnClickListener}
-            val category=if(mode.selectedItemPosition==0)"Bill" else "Cash"
+            val category=if(bill){if(mode.selectedItemPosition==0)"Bill" else "Cash"}else{if(mode.selectedItemPosition==0)"Cash" else "Bill"}
             dlg.dismiss()
             lifecycleScope.launch{withContext(Dispatchers.IO){
                 if(bill) dao.addOilSale(OilSale(customerId=v.id,saleDate=selected.timeInMillis,amount=value,billNumber=number.text.toString().trim(),note=note.text.toString().trim(),saleType=category))
