@@ -1531,12 +1531,14 @@ class MainActivity : AppCompatActivity() {
                 val cashNet=cashPurchase-cashPaid-linkedSales.filter{it.saleType=="Cash"}.sumOf{it.amount}+linkedReturns.filter{it.returnType=="Cash"}.sumOf{it.amount}+linkedCollections.filter{it.collectionType=="Cash"}.sumOf{it.amount}
                 val c=card();c.addView(label(v.name,18f));if(v.phone.isNotBlank())c.addView(label("Phone: "+v.phone,13f))
                 c.addView(label("Bill purchase: "+money(billPurchase)+"\nCash purchase: "+money(cashPurchase)+"\nBill net balance: "+money(kotlin.math.abs(billNet))+" ("+(if(billNet>=0)"Payable" else "Receivable")+")\nCash net balance: "+money(kotlin.math.abs(cashNet))+" ("+(if(cashNet>=0)"Payable" else "Receivable")+")\nCombined net balance: "+money(kotlin.math.abs(billNet+cashNet))+" ("+(if(billNet+cashNet>=0)"Payable" else "Receivable")+")",14f))
-                val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
-                row.addView(Button(this@MainActivity).apply{text="Add purchase";setOnClickListener{oilSupplierEntry(v,true)}})
-                row.addView(Button(this@MainActivity).apply{text="Record payment";setOnClickListener{oilSupplierEntry(v,false)}})
-                row.addView(Button(this@MainActivity).apply{text="Sell item";setOnClickListener{oilSellToSupplier(v)}})
-                row.addView(Button(this@MainActivity).apply{text="Ledger";setOnClickListener{oilSupplierLedger(v)}})
-                c.addView(row)
+                val firstRow=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL}
+                firstRow.addView(Button(this@MainActivity).apply{text="Add purchase";setOnClickListener{oilSupplierEntry(v,true)}},LinearLayout.LayoutParams(0,-2,1f))
+                firstRow.addView(Button(this@MainActivity).apply{text="Record payment";setOnClickListener{oilSupplierEntry(v,false)}},LinearLayout.LayoutParams(0,-2,1f))
+                val secondRow=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL}
+                secondRow.addView(Button(this@MainActivity).apply{text="Sell item";setOnClickListener{oilSellToSupplier(v)}},LinearLayout.LayoutParams(0,-2,1f))
+                secondRow.addView(Button(this@MainActivity).apply{text="Open Purchase Ledger";setOnClickListener{oilSupplierLedger(v)}},LinearLayout.LayoutParams(0,-2,1f))
+                c.addView(firstRow)
+                c.addView(secondRow)
             }
         }
     }
