@@ -1853,6 +1853,29 @@ class MainActivity : AppCompatActivity() {
             statCard("BALANCE TO COLLECT",money(total-returned-received),"Sales "+money(total)+" • Returns "+money(returned)+" • Received "+money(received))
             val categorySummary=card()
             categorySummary.addView(label("BILL SALES AMOUNT: "+money(billSales)+"\nCASH / WITHOUT BILL SALES AMOUNT: "+money(cashSales)+"\nBILL BALANCE: "+money(billSales-billReturns-billCollections)+"\nCASH / WITHOUT BILL BALANCE: "+money(cashSales-cashReturns-cashCollections),15f))
+            // Show purchases from the same named supplier in this party's sales ledger too.
+            val sameSupplier=withContext(Dispatchers.IO){dao.allOilSuppliers().firstOrNull{it.name.trim().equals(v.name.trim(),true)}}
+            if(sameSupplier!=null){
+                val partyPurchases=withContext(Dispatchers.IO){dao.oilPurchases(sameSupplier.id)}
+                body.addView(label("PURCHASES FROM THIS PARTY • TOTAL: "+money(partyPurchases.sumOf{it.amount}),17f))
+                if(partyPurchases.isEmpty()) body.addView(label("No purchase bills recorded for this party.",13f))
+                partyPurchases.sortedByDescending{it.purchaseDate}.forEach{purchase->
+                    val c=card()
+                    val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+                    val details=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.VERTICAL}
+                    details.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(purchase.purchaseDate)),12f))
+                    details.addView(label(if(purchase.purchaseType=="Cash")"CASH / WITHOUT BILL PURCHASE" else "BILL PURCHASE",14f))
+                    if(purchase.billNumber.isNotBlank()) details.addView(label("Invoice: "+purchase.billNumber,12f))
+                    if(purchase.note.isNotBlank()) details.addView(label("Note: "+purchase.note,12f))
+                    details.addView(label("Purchase amount: "+money(purchase.amount),14f))
+                    row.addView(details,LinearLayout.LayoutParams(0,-2,1f))
+                    val edit=Button(this@MainActivity).apply{text="Edit";textSize=11f;minWidth=0;minimumWidth=0;setPadding(6,4,6,4);setOnClickListener{oilSupplierEditEntry(sameSupplier,true,purchase.purchaseDate,purchase.amount,purchase.billNumber,purchase.note,purchase.purchaseType){date,amount,no,note,type->lifecycleScope.launch{withContext(Dispatchers.IO){dao.updateOilPurchase(purchase.copy(purchaseDate=date,amount=amount,billNumber=no,note=note,purchaseType=type))};toast("Purchase updated");oilCustomerLedger(v)}}}}
+                    val delete=Button(this@MainActivity).apply{text="Delete";textSize=11f;minWidth=0;minimumWidth=0;setPadding(6,4,6,4);setTextColor(Color.RED);setOnClickListener{AlertDialog.Builder(this@MainActivity).setMessage("Delete this purchase entry?").setNegativeButton("No",null).setPositiveButton("Yes"){_,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.deleteOilPurchase(purchase.id)};toast("Purchase deleted");oilCustomerLedger(v)}}.show()}}
+                    row.addView(edit,LinearLayout.LayoutParams(-2,-2).apply{leftMargin=2})
+                    row.addView(delete,LinearLayout.LayoutParams(-2,-2).apply{leftMargin=2})
+                    c.addView(row);body.addView(c)
+                }
+            }
             fun showSaleCategory(title:String,type:String) {
                 val categorySales=bills.filter{it.saleType==type}
                 val categoryReturns=returns.filter{it.returnType==type}
