@@ -1803,14 +1803,18 @@ class MainActivity : AppCompatActivity() {
                 if(records.isEmpty()) body.addView(label("No entries recorded.",13f))
                 records.forEach{b->
                     val c=card()
-                    c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(b.purchaseDate)),12f))
-                    c.addView(label(if(b.purchaseType=="Cash")"CASH / WITHOUT BILL PURCHASE" else "BILL PURCHASE",15f))
-                    if(b.billNumber.isNotBlank()) c.addView(label("Invoice: "+b.billNumber,13f))
-                    if(b.note.isNotBlank()) c.addView(label("Note: "+b.note,13f))
-                    c.addView(label("Amount: "+money(b.amount),14f))
-                    val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
-                    row.addView(Button(this@MainActivity).apply{text="Edit";setOnClickListener{oilSupplierEditEntry(v,true,b.purchaseDate,b.amount,b.billNumber,b.note,b.purchaseType){date,amount,no,note,type->lifecycleScope.launch{withContext(Dispatchers.IO){dao.updateOilPurchase(b.copy(purchaseDate=date,amount=amount,billNumber=no,note=note,purchaseType=type))};oilSupplierLedger(v)}}}})
-                    row.addView(Button(this@MainActivity).apply{text="Delete";setOnClickListener{AlertDialog.Builder(this@MainActivity).setMessage("Delete this purchase entry?").setNegativeButton("No",null).setPositiveButton("Yes"){_,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.deleteOilPurchase(b.id)};oilSupplierLedger(v)}}.show()}})
+                    val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+                    val details=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.VERTICAL}
+                    details.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(b.purchaseDate)),12f))
+                    details.addView(label(if(b.purchaseType=="Cash")"CASH / WITHOUT BILL PURCHASE" else "BILL PURCHASE",15f))
+                    if(b.billNumber.isNotBlank()) details.addView(label("Invoice: "+b.billNumber,13f))
+                    if(b.note.isNotBlank()) details.addView(label("Note: "+b.note,13f))
+                    details.addView(label("Amount: "+money(b.amount),14f))
+                    row.addView(details,LinearLayout.LayoutParams(0,-2,1f))
+                    val edit=Button(this@MainActivity).apply{text="Edit";textSize=11f;minWidth=0;minimumWidth=0;setPadding(8,4,8,4);setOnClickListener{oilSupplierEditEntry(v,true,b.purchaseDate,b.amount,b.billNumber,b.note,b.purchaseType){date,amount,no,note,type->lifecycleScope.launch{withContext(Dispatchers.IO){dao.updateOilPurchase(b.copy(purchaseDate=date,amount=amount,billNumber=no,note=note,purchaseType=type))};oilSupplierLedger(v)}}}}
+                    val delete=Button(this@MainActivity).apply{text="Delete";textSize=11f;minWidth=0;minimumWidth=0;setPadding(8,4,8,4);setTextColor(Color.RED);setOnClickListener{AlertDialog.Builder(this@MainActivity).setMessage("Delete this purchase entry?").setNegativeButton("No",null).setPositiveButton("Yes"){_,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.deleteOilPurchase(b.id)};oilSupplierLedger(v)}}.show()}}
+                    row.addView(edit,LinearLayout.LayoutParams(-2,-2).apply{leftMargin=4})
+                    row.addView(delete,LinearLayout.LayoutParams(-2,-2).apply{leftMargin=4})
                     c.addView(row);body.addView(c)
                 }
             }
@@ -1818,10 +1822,16 @@ class MainActivity : AppCompatActivity() {
             showPurchaseRecords(bills.filter{it.purchaseType=="Cash"},"CASH / WITHOUT BILL PURCHASES")
             body.addView(label("PAYMENT RECORDS",17f))
             payments.forEach{p->
-                val c=card();c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(p.paymentDate)),12f));c.addView(label(p.paymentType+" payment made: "+money(p.amount),14f))
-                val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL}
-                row.addView(Button(this@MainActivity).apply{text="Edit";setOnClickListener{oilSupplierEditEntry(v,false,p.paymentDate,p.amount,"",p.note,p.paymentType){date,amount,_,note,type->lifecycleScope.launch{withContext(Dispatchers.IO){dao.updateOilSupplierPayment(p.copy(paymentDate=date,amount=amount,note=note,paymentType=type))};oilSupplierLedger(v)}}}})
-                row.addView(Button(this@MainActivity).apply{text="Delete";setOnClickListener{AlertDialog.Builder(this@MainActivity).setMessage("Delete this payment?").setNegativeButton("No",null).setPositiveButton("Yes"){_,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.deleteOilSupplierPayment(p.id)};oilSupplierLedger(v)}}.show()}})
+                val c=card()
+                val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+                val details=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.VERTICAL}
+                details.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(p.paymentDate)),12f))
+                details.addView(label(p.paymentType+" payment made: "+money(p.amount),14f))
+                row.addView(details,LinearLayout.LayoutParams(0,-2,1f))
+                val edit=Button(this@MainActivity).apply{text="Edit";textSize=11f;minWidth=0;minimumWidth=0;setPadding(8,4,8,4);setOnClickListener{oilSupplierEditEntry(v,false,p.paymentDate,p.amount,"",p.note,p.paymentType){date,amount,_,note,type->lifecycleScope.launch{withContext(Dispatchers.IO){dao.updateOilSupplierPayment(p.copy(paymentDate=date,amount=amount,note=note,paymentType=type))};oilSupplierLedger(v)}}}}
+                val delete=Button(this@MainActivity).apply{text="Delete";textSize=11f;minWidth=0;minimumWidth=0;setPadding(8,4,8,4);setTextColor(Color.RED);setOnClickListener{AlertDialog.Builder(this@MainActivity).setMessage("Delete this payment?").setNegativeButton("No",null).setPositiveButton("Yes"){_,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.deleteOilSupplierPayment(p.id)};oilSupplierLedger(v)}}.show()}}
+                row.addView(edit,LinearLayout.LayoutParams(-2,-2).apply{leftMargin=4})
+                row.addView(delete,LinearLayout.LayoutParams(-2,-2).apply{leftMargin=4})
                 c.addView(row)
             }
         }
