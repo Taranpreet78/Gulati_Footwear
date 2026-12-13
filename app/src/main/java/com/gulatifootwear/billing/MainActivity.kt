@@ -1562,7 +1562,7 @@ class MainActivity : AppCompatActivity() {
             lifecycleScope.launch{withContext(Dispatchers.IO){
                 if(bill)dao.addOilPurchase(OilPurchase(supplierId=v.id,purchaseDate=selected.timeInMillis,amount=value,billNumber=number.text.toString().trim(),note=note.text.toString().trim(),purchaseType=type))
                 else dao.addOilSupplierPayment(OilSupplierPayment(supplierId=v.id,paymentDate=selected.timeInMillis,amount=value,note=note.text.toString().trim(),paymentType=type))
-            };toast(if(bill)"$type purchase saved — you can edit or delete it in the purchase ledger" else "$type payment recorded");if(bill)oilSupplierLedger(v) else oilSupplierScreen()}
+            };toast(if(bill)"$type purchase saved. Open Ledger to edit or delete it." else "$type payment recorded");oilSupplierScreen()}
         }}
         dlg.show()
     }
