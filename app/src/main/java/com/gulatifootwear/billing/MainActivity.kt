@@ -1748,7 +1748,6 @@ class MainActivity : AppCompatActivity() {
         totals.addView(label(debitTitle+": "+money(debit),14f))
         totals.addView(label(creditTitle+": "+money(credit),14f))
         totals.addView(label("Closing balance: "+money(kotlin.math.abs(running))+(if(running>0.009)" Dr" else if(running < -0.009)" Cr" else ""),16f))
-        body.addView(totals)
     }
 
     private fun oilSupplierEditEntry(v:OilSupplier,bill:Boolean,oldDate:Long,oldAmount:Double,oldNo:String,oldNote:String,oldType:String,onSave:(Long,Double,String,String,String)->Unit) {
@@ -1865,8 +1864,6 @@ class MainActivity : AppCompatActivity() {
             val cashNet=cashSales+cashSupplierPayments-cashPurchases-cashReturns-cashCollections
             val combinedNet=billNet+cashNet
             statCard(if(sameSupplier==null)"BALANCE TO COLLECT" else if(combinedNet>=0)"NET RECEIVABLE" else "NET PAYABLE",money(kotlin.math.abs(if(sameSupplier==null)total-returned-received else combinedNet)),"Sales "+money(total)+" • Purchases "+money(partyPurchases.sumOf{it.amount})+" • Returns "+money(returned)+" • Customer collections "+money(received))
-            val categorySummary=card()
-            categorySummary.addView(label("BILL NET BALANCE: "+money(kotlin.math.abs(billNet))+" ("+(if(billNet>=0)"Receivable" else "Payable")+")\nCASH / WITHOUT BILL NET BALANCE: "+money(kotlin.math.abs(cashNet))+" ("+(if(cashNet>=0)"Receivable" else "Payable")+")",15f))
             if(sameSupplier!=null){
 
                 body.addView(label("PURCHASES FROM THIS PARTY • TOTAL: "+money(partyPurchases.sumOf{it.amount}),17f))
@@ -1885,7 +1882,7 @@ class MainActivity : AppCompatActivity() {
                     val delete=Button(this@MainActivity).apply{text="Delete";textSize=11f;minWidth=0;minimumWidth=0;setPadding(6,4,6,4);setTextColor(Color.RED);setOnClickListener{AlertDialog.Builder(this@MainActivity).setMessage("Delete this purchase entry?").setNegativeButton("No",null).setPositiveButton("Yes"){_,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.deleteOilPurchase(purchase.id)};toast("Purchase deleted");oilCustomerLedger(v)}}.show()}}
                     row.addView(edit,LinearLayout.LayoutParams(-2,-2).apply{leftMargin=2})
                     row.addView(delete,LinearLayout.LayoutParams(-2,-2).apply{leftMargin=2})
-                    c.addView(row);body.addView(c)
+                    c.addView(row)
                 }
             }
             fun showSaleCategory(title:String,type:String) {
