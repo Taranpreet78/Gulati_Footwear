@@ -1535,8 +1535,7 @@ class MainActivity : AppCompatActivity() {
                 firstRow.addView(Button(this@MainActivity).apply{text="Add purchase";setOnClickListener{oilSupplierEntry(v,true)}},LinearLayout.LayoutParams(0,-2,1f))
                 firstRow.addView(Button(this@MainActivity).apply{text="Record payment";setOnClickListener{oilSupplierEntry(v,false)}},LinearLayout.LayoutParams(0,-2,1f))
                 val secondRow=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL}
-                secondRow.addView(Button(this@MainActivity).apply{text="Sell item";setOnClickListener{oilSellToSupplier(v)}},LinearLayout.LayoutParams(0,-2,1f))
-                secondRow.addView(Button(this@MainActivity).apply{text="Open Purchase Ledger";setOnClickListener{oilSupplierLedger(v)}},LinearLayout.LayoutParams(0,-2,1f))
+                secondRow.addView(Button(this@MainActivity).apply{text="Sell item";setOnClickListener{oilSellToSupplier(v)}},LinearLayout.LayoutParams(-1,-2))
                 c.addView(firstRow)
                 c.addView(secondRow)
             }
@@ -1845,6 +1844,10 @@ class MainActivity : AppCompatActivity() {
             val bills=withContext(Dispatchers.IO){dao.oilSales(v.id)}
             val collections=withContext(Dispatchers.IO){dao.oilCollections(v.id)}
             val returns=withContext(Dispatchers.IO){dao.oilReturns(v.id)}
+            // A party registered as both supplier and customer has one combined ledger here.
+            val sameSupplier=withContext(Dispatchers.IO){dao.allOilSuppliers().firstOrNull{it.name.trim().equals(v.name.trim(),true)}}
+            val partyPurchases=if(sameSupplier==null) emptyList() else withContext(Dispatchers.IO){dao.oilPurchases(sameSupplier.id)}
+            val supplierPayments=if(sameSupplier==null) emptyList() else withContext(Dispatchers.IO){dao.oilSupplierPayments(sameSupplier.id)}
             val total=bills.sumOf{it.amount};val received=collections.sumOf{it.amount};val returned=returns.sumOf{it.amount}
             val billSales=bills.filter{it.saleType=="Bill"}.sumOf{it.amount}
             val cashSales=bills.filter{it.saleType=="Cash"}.sumOf{it.amount}
@@ -1852,13 +1855,18 @@ class MainActivity : AppCompatActivity() {
             val cashReturns=returns.filter{it.returnType=="Cash"}.sumOf{it.amount}
             val billCollections=collections.filter{it.collectionType=="Bill"}.sumOf{it.amount}
             val cashCollections=collections.filter{it.collectionType=="Cash"}.sumOf{it.amount}
-            statCard("BALANCE TO COLLECT",money(total-returned-received),"Sales "+money(total)+" • Returns "+money(returned)+" • Received "+money(received))
+            val billPurchases=partyPurchases.filter{it.purchaseType=="Bill"}.sumOf{it.amount}
+            val cashPurchases=partyPurchases.filter{it.purchaseType=="Cash"}.sumOf{it.amount}
+            val billSupplierPayments=supplierPayments.filter{it.paymentType=="Bill"}.sumOf{it.amount}
+            val cashSupplierPayments=supplierPayments.filter{it.paymentType=="Cash"}.sumOf{it.amount}
+            val billNet=billSales+billSupplierPayments-billPurchases-billReturns-billCollections
+            val cashNet=cashSales+cashSupplierPayments-cashPurchases-cashReturns-cashCollections
+            val combinedNet=billNet+cashNet
+            statCard(if(sameSupplier==null)"BALANCE TO COLLECT" else if(combinedNet>=0)"NET RECEIVABLE" else "NET PAYABLE",money(kotlin.math.abs(if(sameSupplier==null)total-returned-received else combinedNet)),"Sales "+money(total)+" • Purchases "+money(partyPurchases.sumOf{it.amount})+" • Returns "+money(returned)+" • Customer collections "+money(received))
             val categorySummary=card()
-            categorySummary.addView(label("BILL SALES AMOUNT: "+money(billSales)+"\nCASH / WITHOUT BILL SALES AMOUNT: "+money(cashSales)+"\nBILL BALANCE: "+money(billSales-billReturns-billCollections)+"\nCASH / WITHOUT BILL BALANCE: "+money(cashSales-cashReturns-cashCollections),15f))
-            // Show purchases from the same named supplier in this party's sales ledger too.
-            val sameSupplier=withContext(Dispatchers.IO){dao.allOilSuppliers().firstOrNull{it.name.trim().equals(v.name.trim(),true)}}
+            categorySummary.addView(label("BILL NET BALANCE: "+money(kotlin.math.abs(billNet))+" ("+(if(billNet>=0)"Receivable" else "Payable")+")\nCASH / WITHOUT BILL NET BALANCE: "+money(kotlin.math.abs(cashNet))+" ("+(if(cashNet>=0)"Receivable" else "Payable")+")",15f))
             if(sameSupplier!=null){
-                val partyPurchases=withContext(Dispatchers.IO){dao.oilPurchases(sameSupplier.id)}
+
                 body.addView(label("PURCHASES FROM THIS PARTY • TOTAL: "+money(partyPurchases.sumOf{it.amount}),17f))
                 if(partyPurchases.isEmpty()) body.addView(label("No purchase bills recorded for this party.",13f))
                 partyPurchases.sortedByDescending{it.purchaseDate}.forEach{purchase->
@@ -1883,7 +1891,9 @@ class MainActivity : AppCompatActivity() {
                 val categoryReturns=returns.filter{it.returnType==type}
                 val categoryCollections=collections.filter{it.collectionType==type}
                 body.addView(label(title+" • TOTAL: "+money(categorySales.sumOf{it.amount}),17f))
-                oilLedgerSummary(categorySales.map{Triple(it.saleDate,Pair("Sale • "+it.billNumber.ifBlank{if(type=="Bill")"Bill" else "Cash / without bill"},it.amount),true)}+categoryReturns.map{Triple(it.returnDate,Pair("Customer return",it.amount),false)}+categoryCollections.map{Triple(it.collectionDate,Pair("Collection",it.amount),false)},"Sales total","Returns + Collections")
+                val purchaseEntries=partyPurchases.filter{it.purchaseType==type}.map{Triple(it.purchaseDate,Pair("Purchase from party • "+it.billNumber.ifBlank{if(type=="Bill")"Bill purchase" else "Cash purchase"},it.amount),false)}
+                val paymentEntries=supplierPayments.filter{it.paymentType==type}.map{Triple(it.paymentDate,Pair("Payment made to party",it.amount),true)}
+                oilLedgerSummary(categorySales.map{Triple(it.saleDate,Pair("Sale • "+it.billNumber.ifBlank{if(type=="Bill")"Bill" else "Cash / without bill"},it.amount),true)}+categoryReturns.map{Triple(it.returnDate,Pair("Customer return",it.amount),false)}+categoryCollections.map{Triple(it.collectionDate,Pair("Collection received from party",it.amount),false)}+purchaseEntries+paymentEntries,"Debit (Sales + Supplier payments)","Credit (Purchases + Returns + Collections)")
                 categorySales.sortedByDescending{it.saleDate}.forEach{b->
                     val c=card();c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(b.saleDate)),12f))
                     c.addView(label(if(type=="Bill")"Bill sale • "+b.billNumber.ifBlank{"Bill"} else "Cash sale (without bill)",15f));c.addView(label("Amount: "+money(b.amount),14f))
