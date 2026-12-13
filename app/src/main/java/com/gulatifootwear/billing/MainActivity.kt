@@ -1748,6 +1748,7 @@ class MainActivity : AppCompatActivity() {
         totals.addView(label(debitTitle+": "+money(debit),14f))
         totals.addView(label(creditTitle+": "+money(credit),14f))
         totals.addView(label("Closing balance: "+money(kotlin.math.abs(running))+(if(running>0.009)" Dr" else if(running < -0.009)" Cr" else ""),16f))
+        body.addView(totals)
     }
 
     private fun oilSupplierEditEntry(v:OilSupplier,bill:Boolean,oldDate:Long,oldAmount:Double,oldNo:String,oldNote:String,oldType:String,onSave:(Long,Double,String,String,String)->Unit) {
@@ -1841,6 +1842,7 @@ class MainActivity : AppCompatActivity() {
     private fun oilCustomerLedger(v:OilCustomer) {
         baseScreen(v.name+" • Sales ledger",{oilCustomerScreen()})
         lifecycleScope.launch {
+            try {
             val bills=withContext(Dispatchers.IO){dao.oilSales(v.id)}
             val collections=withContext(Dispatchers.IO){dao.oilCollections(v.id)}
             val returns=withContext(Dispatchers.IO){dao.oilReturns(v.id)}
@@ -1920,6 +1922,9 @@ class MainActivity : AppCompatActivity() {
             }
             showSaleCategory("BILL LEDGER","Bill")
             showSaleCategory("CASH / WITHOUT BILL LEDGER","Cash")
+            } catch (e: Exception) {
+                toast("Unable to open shared party ledger: "+(e.message ?: e.javaClass.simpleName))
+            }
         }
     }
 
