@@ -1551,19 +1551,44 @@ class MainActivity : AppCompatActivity() {
         val dateText=label("Date: "+fmt.format(selected.time),15f)
         panel.addView(Button(this).apply{text="Select date";setOnClickListener{DatePickerDialog(this@MainActivity,{_,y,mo,day->selected=Calendar.getInstance().apply{set(y,mo,day,0,0,0);set(Calendar.MILLISECOND,0)};dateText.text="Date: "+fmt.format(selected.time)},selected.get(Calendar.YEAR),selected.get(Calendar.MONTH),selected.get(Calendar.DAY_OF_MONTH)).show()}})
         panel.addView(dateText);panel.addView(label(if(bill)"Purchase type" else "Payment type"));panel.addView(category)
-        val amount=field(if(bill)"Purchase amount (₹)" else "Payment amount (₹)","",InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val amount=field(if(bill)"Purchase amount before GST (₹)" else "Payment amount (₹)","",InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val gst=field("GST percentage (%)","0",InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val gstPreview=label("",14f)
         val number=field("Bill / invoice number (optional)");val note=field("Note (optional)")
-        panel.addView(amount);if(bill)panel.addView(number);panel.addView(note)
+        panel.addView(amount)
+        if(bill){panel.addView(gst);panel.addView(gstPreview);panel.addView(number)}
+        panel.addView(note)
+        fun refreshPurchaseGst(){
+            val showGst=bill && category.selectedItemPosition==0
+            gst.visibility=if(showGst)View.VISIBLE else View.GONE
+            gstPreview.visibility=if(showGst)View.VISIBLE else View.GONE
+            val base=amount.text.toString().toDoubleOrNull()?:0.0
+            val rate=gst.text.toString().toDoubleOrNull()?:0.0
+            gstPreview.text="GST amount: "+money(base*rate/100.0)+"\\nFinal purchase amount (including GST): "+money(base+base*rate/100.0)
+        }
+        category.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
+            override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
+            override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){refreshPurchaseGst()}
+        }
+        val gstWatcher=object:TextWatcher{
+            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){refreshPurchaseGst()}
+            override fun afterTextChanged(s:Editable?){}
+        }
+        amount.addTextChangedListener(gstWatcher);gst.addTextChangedListener(gstWatcher)
         val dlg=AlertDialog.Builder(this).setTitle(if(bill)"Add chemical purchase • "+v.name else "Record supplier payment • "+v.name).setView(panel).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create()
-        dlg.setOnShowListener{dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
-            val value=amount.text.toString().toDoubleOrNull()
-            if(value==null||value<=0){amount.error="Enter valid amount";return@setOnClickListener}
+        dlg.setOnShowListener{refreshPurchaseGst();dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+            val base=amount.text.toString().toDoubleOrNull()
+            if(base==null||base<=0){amount.error="Enter valid amount";return@setOnClickListener}
             val type=if(category.selectedItemPosition==0)"Bill" else "Cash"
+            val rate=if(bill && type=="Bill")gst.text.toString().toDoubleOrNull()?:0.0 else 0.0
+            if(rate<0||rate>100){gst.error="Enter GST between 0 and 100";return@setOnClickListener}
+            val finalAmount=if(bill && type=="Bill")base+(base*rate/100.0) else base
             dlg.dismiss()
             lifecycleScope.launch{withContext(Dispatchers.IO){
-                if(bill)dao.addOilPurchase(OilPurchase(supplierId=v.id,purchaseDate=selected.timeInMillis,amount=value,billNumber=number.text.toString().trim(),note=note.text.toString().trim(),purchaseType=type))
-                else dao.addOilSupplierPayment(OilSupplierPayment(supplierId=v.id,paymentDate=selected.timeInMillis,amount=value,note=note.text.toString().trim(),paymentType=type))
-            };toast(if(bill)"$type purchase saved. Open Ledger to edit or delete it." else "$type payment recorded");oilSupplierScreen()}
+                if(bill)dao.addOilPurchase(OilPurchase(supplierId=v.id,purchaseDate=selected.timeInMillis,amount=finalAmount,billNumber=number.text.toString().trim(),note=note.text.toString().trim(),purchaseType=type))
+                else dao.addOilSupplierPayment(OilSupplierPayment(supplierId=v.id,paymentDate=selected.timeInMillis,amount=finalAmount,note=note.text.toString().trim(),paymentType=type))
+            };toast(if(bill)"$type purchase saved. Final amount: "+money(finalAmount) else "$type payment recorded");oilSupplierScreen()}
         }}
         dlg.show()
     }
@@ -1760,14 +1785,40 @@ class MainActivity : AppCompatActivity() {
         val dateText=label("Date: "+fmt.format(selected.time),15f)
         panel.addView(Button(this).apply{text="Select date";setOnClickListener{DatePickerDialog(this@MainActivity,{_,y,mo,day->selected=Calendar.getInstance().apply{set(y,mo,day,0,0,0);set(Calendar.MILLISECOND,0)};dateText.text="Date: "+fmt.format(selected.time)},selected.get(Calendar.YEAR),selected.get(Calendar.MONTH),selected.get(Calendar.DAY_OF_MONTH)).show()}})
         panel.addView(dateText);panel.addView(category)
-        val amount=field("Amount (₹)",oldAmount.toString(),InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val amount=field(if(bill)"Purchase amount before GST (₹)" else "Amount (₹)",oldAmount.toString(),InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val gst=field("GST percentage (%)","0",InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val gstPreview=label("",14f)
         val number=field("Bill / invoice number",oldNo);val note=field("Note",oldNote)
-        panel.addView(amount);if(bill)panel.addView(number);panel.addView(note)
+        panel.addView(amount)
+        if(bill){panel.addView(gst);panel.addView(gstPreview);panel.addView(number)}
+        panel.addView(note)
+        fun refreshPurchaseGst(){
+            val showGst=bill && category.selectedItemPosition==0
+            gst.visibility=if(showGst)View.VISIBLE else View.GONE
+            gstPreview.visibility=if(showGst)View.VISIBLE else View.GONE
+            val base=amount.text.toString().toDoubleOrNull()?:0.0
+            val rate=gst.text.toString().toDoubleOrNull()?:0.0
+            gstPreview.text="GST amount: "+money(base*rate/100.0)+"\\nFinal purchase amount (including GST): "+money(base+base*rate/100.0)
+        }
+        category.onItemSelectedListener=object:android.widget.AdapterView.OnItemSelectedListener{
+            override fun onNothingSelected(parent:android.widget.AdapterView<*>?){}
+            override fun onItemSelected(parent:android.widget.AdapterView<*>?,view:View?,position:Int,id:Long){refreshPurchaseGst()}
+        }
+        val gstWatcher=object:TextWatcher{
+            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){refreshPurchaseGst()}
+            override fun afterTextChanged(s:Editable?){}
+        }
+        amount.addTextChangedListener(gstWatcher);gst.addTextChangedListener(gstWatcher)
         val dlg=AlertDialog.Builder(this).setTitle(if(bill)"Edit purchase" else "Edit payment").setView(panel).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create()
-        dlg.setOnShowListener{dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
-            val value=amount.text.toString().toDoubleOrNull()
-            if(value==null||value<=0){amount.error="Enter valid amount";return@setOnClickListener}
-            onSave(selected.timeInMillis,value,number.text.toString().trim(),note.text.toString().trim(),if(category.selectedItemPosition==0)"Bill" else "Cash")
+        dlg.setOnShowListener{refreshPurchaseGst();dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+            val base=amount.text.toString().toDoubleOrNull()
+            if(base==null||base<=0){amount.error="Enter valid amount";return@setOnClickListener}
+            val type=if(category.selectedItemPosition==0)"Bill" else "Cash"
+            val rate=if(bill && type=="Bill")gst.text.toString().toDoubleOrNull()?:0.0 else 0.0
+            if(rate<0||rate>100){gst.error="Enter GST between 0 and 100";return@setOnClickListener}
+            val finalAmount=if(bill && type=="Bill")base+(base*rate/100.0) else base
+            onSave(selected.timeInMillis,finalAmount,number.text.toString().trim(),note.text.toString().trim(),type)
             dlg.dismiss()
         }}
         dlg.show()
@@ -1878,7 +1929,7 @@ class MainActivity : AppCompatActivity() {
                     val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL}
                     row.addView(Button(this@MainActivity).apply{text="Edit";textSize=12f;minWidth=0;minimumWidth=0;setPadding(8,4,8,4);setOnClickListener{oilSaleEditEntry(v,b)}},LinearLayout.LayoutParams(0,-2,1f).apply{rightMargin=4})
                     row.addView(Button(this@MainActivity).apply{text="Delete";textSize=12f;minWidth=0;minimumWidth=0;setPadding(8,4,8,4);setTextColor(Color.RED);setOnClickListener{AlertDialog.Builder(this@MainActivity).setMessage("Delete this sales entry?").setNegativeButton("No",null).setPositiveButton("Yes"){_,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.deleteOilSale(b.id)};oilCustomerLedger(v)}}.show()}},LinearLayout.LayoutParams(0,-2,1f).apply{leftMargin=4})
-                    c.addView(row)
+                    c.addView(row,LinearLayout.LayoutParams(-1,-2))
                 }
                 categoryReturns.sortedByDescending{it.returnDate}.forEach{r->
                     val c=card();c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(r.returnDate)),12f))
