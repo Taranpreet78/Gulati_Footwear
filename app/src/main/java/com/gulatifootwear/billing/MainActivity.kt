@@ -1864,27 +1864,6 @@ class MainActivity : AppCompatActivity() {
             val cashNet=cashSales+cashSupplierPayments-cashPurchases-cashReturns-cashCollections
             val combinedNet=billNet+cashNet
             statCard(if(sameSupplier==null)"BALANCE TO COLLECT" else if(combinedNet>=0)"NET RECEIVABLE" else "NET PAYABLE",money(kotlin.math.abs(if(sameSupplier==null)total-returned-received else combinedNet)),"Sales "+money(total)+" • Purchases "+money(partyPurchases.sumOf{it.amount})+" • Returns "+money(returned)+" • Customer collections "+money(received))
-            if(sameSupplier!=null){
-
-                body.addView(label("PURCHASES FROM THIS PARTY • TOTAL: "+money(partyPurchases.sumOf{it.amount}),17f))
-                if(partyPurchases.isEmpty()) body.addView(label("No purchase bills recorded for this party.",13f))
-                partyPurchases.sortedByDescending{it.purchaseDate}.forEach{purchase->
-                    val c=card()
-                    val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
-                    val details=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.VERTICAL}
-                    details.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(purchase.purchaseDate)),12f))
-                    details.addView(label(if(purchase.purchaseType=="Cash")"CASH / WITHOUT BILL PURCHASE" else "BILL PURCHASE",14f))
-                    if(purchase.billNumber.isNotBlank()) details.addView(label("Invoice: "+purchase.billNumber,12f))
-                    if(purchase.note.isNotBlank()) details.addView(label("Note: "+purchase.note,12f))
-                    details.addView(label("Purchase amount: "+money(purchase.amount),14f))
-                    row.addView(details,LinearLayout.LayoutParams(0,-2,1f))
-                    val edit=Button(this@MainActivity).apply{text="Edit";textSize=11f;minWidth=0;minimumWidth=0;setPadding(6,4,6,4);setOnClickListener{oilSupplierEditEntry(sameSupplier,true,purchase.purchaseDate,purchase.amount,purchase.billNumber,purchase.note,purchase.purchaseType){date,amount,no,note,type->lifecycleScope.launch{withContext(Dispatchers.IO){dao.updateOilPurchase(purchase.copy(purchaseDate=date,amount=amount,billNumber=no,note=note,purchaseType=type))};toast("Purchase updated");oilCustomerLedger(v)}}}}
-                    val delete=Button(this@MainActivity).apply{text="Delete";textSize=11f;minWidth=0;minimumWidth=0;setPadding(6,4,6,4);setTextColor(Color.RED);setOnClickListener{AlertDialog.Builder(this@MainActivity).setMessage("Delete this purchase entry?").setNegativeButton("No",null).setPositiveButton("Yes"){_,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.deleteOilPurchase(purchase.id)};toast("Purchase deleted");oilCustomerLedger(v)}}.show()}}
-                    row.addView(edit,LinearLayout.LayoutParams(-2,-2).apply{leftMargin=2})
-                    row.addView(delete,LinearLayout.LayoutParams(-2,-2).apply{leftMargin=2})
-                    c.addView(row)
-                }
-            }
             fun showSaleCategory(title:String,type:String) {
                 val categorySales=bills.filter{it.saleType==type}
                 val categoryReturns=returns.filter{it.returnType==type}
@@ -1915,6 +1894,25 @@ class MainActivity : AppCompatActivity() {
                     row.addView(Button(this@MainActivity).apply{text="Edit";setOnClickListener{hosieryEntryDialog(v.name,false,"","Edit collection",p.collectionDate,p.amount,"",p.note){date,amount,_,note->lifecycleScope.launch{withContext(Dispatchers.IO){dao.updateOilCollection(p.copy(collectionDate=date,amount=amount,note=note,collectionType=type))};oilCustomerLedger(v)}}}})
                     row.addView(Button(this@MainActivity).apply{text="Delete";setOnClickListener{AlertDialog.Builder(this@MainActivity).setMessage("Delete this collection?").setNegativeButton("No",null).setPositiveButton("Yes"){_,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.deleteOilCollection(p.id)};oilCustomerLedger(v)}}.show()}})
                     c.addView(row)
+                }
+                // Keep shared-party purchases inside their matching category ledger.
+                if(sameSupplier!=null){
+                    partyPurchases.filter{it.purchaseType==type}.sortedByDescending{it.purchaseDate}.forEach{purchase->
+                        val c=card()
+                        val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+                        val details=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.VERTICAL}
+                        details.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(purchase.purchaseDate)),12f))
+                        details.addView(label(if(type=="Cash")"CASH / WITHOUT BILL PURCHASE" else "BILL PURCHASE",14f))
+                        if(purchase.billNumber.isNotBlank()) details.addView(label("Invoice: "+purchase.billNumber,12f))
+                        if(purchase.note.isNotBlank()) details.addView(label("Note: "+purchase.note,12f))
+                        details.addView(label("Purchase amount: "+money(purchase.amount),14f))
+                        row.addView(details,LinearLayout.LayoutParams(0,-2,1f))
+                        val edit=Button(this@MainActivity).apply{text="Edit";textSize=11f;minWidth=0;minimumWidth=0;setPadding(6,4,6,4);setOnClickListener{oilSupplierEditEntry(sameSupplier,true,purchase.purchaseDate,purchase.amount,purchase.billNumber,purchase.note,purchase.purchaseType){date,amount,no,note,newType->lifecycleScope.launch{withContext(Dispatchers.IO){dao.updateOilPurchase(purchase.copy(purchaseDate=date,amount=amount,billNumber=no,note=note,purchaseType=newType))};toast("Purchase updated");oilCustomerLedger(v)}}}}
+                        val delete=Button(this@MainActivity).apply{text="Delete";textSize=11f;minWidth=0;minimumWidth=0;setPadding(6,4,6,4);setTextColor(Color.RED);setOnClickListener{AlertDialog.Builder(this@MainActivity).setMessage("Delete this purchase entry?").setNegativeButton("No",null).setPositiveButton("Yes"){_,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.deleteOilPurchase(purchase.id)};toast("Purchase deleted");oilCustomerLedger(v)}}.show()}}
+                        row.addView(edit,LinearLayout.LayoutParams(-2,-2).apply{leftMargin=2})
+                        row.addView(delete,LinearLayout.LayoutParams(-2,-2).apply{leftMargin=2})
+                        c.addView(row)
+                    }
                 }
             }
             showSaleCategory("BILL LEDGER","Bill")
