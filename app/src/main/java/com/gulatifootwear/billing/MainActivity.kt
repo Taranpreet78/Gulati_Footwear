@@ -1876,23 +1876,23 @@ class MainActivity : AppCompatActivity() {
                     val c=card();c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(b.saleDate)),12f))
                     c.addView(label(if(type=="Bill")"Bill sale • "+b.billNumber.ifBlank{"Bill"} else "Cash sale (without bill)",15f));c.addView(label("Amount: "+money(b.amount),14f))
                     val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL}
-                    row.addView(Button(this@MainActivity).apply{text="Edit";setOnClickListener{oilSaleEditEntry(v,b)}})
-                    row.addView(Button(this@MainActivity).apply{text="Delete";setOnClickListener{AlertDialog.Builder(this@MainActivity).setMessage("Delete this sales entry?").setNegativeButton("No",null).setPositiveButton("Yes"){_,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.deleteOilSale(b.id)};oilCustomerLedger(v)}}.show()}})
+                    row.addView(Button(this@MainActivity).apply{text="Edit";textSize=12f;minWidth=0;minimumWidth=0;setPadding(8,4,8,4);setOnClickListener{oilSaleEditEntry(v,b)}},LinearLayout.LayoutParams(0,-2,1f).apply{rightMargin=4})
+                    row.addView(Button(this@MainActivity).apply{text="Delete";textSize=12f;minWidth=0;minimumWidth=0;setPadding(8,4,8,4);setTextColor(Color.RED);setOnClickListener{AlertDialog.Builder(this@MainActivity).setMessage("Delete this sales entry?").setNegativeButton("No",null).setPositiveButton("Yes"){_,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.deleteOilSale(b.id)};oilCustomerLedger(v)}}.show()}},LinearLayout.LayoutParams(0,-2,1f).apply{leftMargin=4})
                     c.addView(row)
                 }
                 categoryReturns.sortedByDescending{it.returnDate}.forEach{r->
                     val c=card();c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(r.returnDate)),12f))
                     c.addView(label("Customer return • "+r.billNumber.ifBlank{type+" return"},15f));c.addView(label("Return amount: "+money(r.amount),14f))
                     val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL}
-                    row.addView(Button(this@MainActivity).apply{text="Edit";setOnClickListener{oilReturnEntry(v,r)}})
-                    row.addView(Button(this@MainActivity).apply{text="Delete";setOnClickListener{AlertDialog.Builder(this@MainActivity).setMessage("Delete this customer return?").setNegativeButton("No",null).setPositiveButton("Yes"){_,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.deleteOilReturn(r.id)};oilCustomerLedger(v)}}.show()}})
+                    row.addView(Button(this@MainActivity).apply{text="Edit";textSize=12f;minWidth=0;minimumWidth=0;setPadding(8,4,8,4);setOnClickListener{oilReturnEntry(v,r)}},LinearLayout.LayoutParams(0,-2,1f).apply{rightMargin=4})
+                    row.addView(Button(this@MainActivity).apply{text="Delete";textSize=12f;minWidth=0;minimumWidth=0;setPadding(8,4,8,4);setTextColor(Color.RED);setOnClickListener{AlertDialog.Builder(this@MainActivity).setMessage("Delete this customer return?").setNegativeButton("No",null).setPositiveButton("Yes"){_,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.deleteOilReturn(r.id)};oilCustomerLedger(v)}}.show()}},LinearLayout.LayoutParams(0,-2,1f).apply{leftMargin=4})
                     c.addView(row)
                 }
                 categoryCollections.sortedByDescending{it.collectionDate}.forEach{p->
                     val c=card();c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(p.collectionDate)),12f));c.addView(label("Collection • "+money(p.amount),14f))
                     val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL}
-                    row.addView(Button(this@MainActivity).apply{text="Edit";setOnClickListener{hosieryEntryDialog(v.name,false,"","Edit collection",p.collectionDate,p.amount,"",p.note){date,amount,_,note->lifecycleScope.launch{withContext(Dispatchers.IO){dao.updateOilCollection(p.copy(collectionDate=date,amount=amount,note=note,collectionType=type))};oilCustomerLedger(v)}}}})
-                    row.addView(Button(this@MainActivity).apply{text="Delete";setOnClickListener{AlertDialog.Builder(this@MainActivity).setMessage("Delete this collection?").setNegativeButton("No",null).setPositiveButton("Yes"){_,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.deleteOilCollection(p.id)};oilCustomerLedger(v)}}.show()}})
+                    row.addView(Button(this@MainActivity).apply{text="Edit";textSize=12f;minWidth=0;minimumWidth=0;setPadding(8,4,8,4);setOnClickListener{hosieryEntryDialog(v.name,false,"","Edit collection",p.collectionDate,p.amount,"",p.note){date,amount,_,note->lifecycleScope.launch{withContext(Dispatchers.IO){dao.updateOilCollection(p.copy(collectionDate=date,amount=amount,note=note,collectionType=type))};oilCustomerLedger(v)}}}},LinearLayout.LayoutParams(0,-2,1f).apply{rightMargin=4})
+                    row.addView(Button(this@MainActivity).apply{text="Delete";textSize=12f;minWidth=0;minimumWidth=0;setPadding(8,4,8,4);setTextColor(Color.RED);setOnClickListener{AlertDialog.Builder(this@MainActivity).setMessage("Delete this collection?").setNegativeButton("No",null).setPositiveButton("Yes"){_,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.deleteOilCollection(p.id)};oilCustomerLedger(v)}}.show()}},LinearLayout.LayoutParams(0,-2,1f).apply{leftMargin=4})
                     c.addView(row)
                 }
                 // Keep shared-party purchases inside their matching category ledger.
