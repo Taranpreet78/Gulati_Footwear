@@ -1541,6 +1541,21 @@ class MainActivity : AppCompatActivity() {
                 secondRow.addView(Button(this@MainActivity).apply{text="Sell item";setOnClickListener{oilSellToSupplier(v)}},LinearLayout.LayoutParams(-1,-2))
                 c.addView(firstRow)
                 c.addView(secondRow)
+                if(payments.isNotEmpty()){
+                    c.addView(label("PAYMENT RECORDS",15f))
+                    payments.sortedByDescending{it.paymentDate}.forEach{p->
+                        val paymentRow=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+                        val paymentDetails=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.VERTICAL}
+                        paymentDetails.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(p.paymentDate)),12f))
+                        paymentDetails.addView(label(p.paymentType+" payment: "+money(p.amount)+(if(p.rebateAmount>0.0)" • Rebate: "+money(p.rebateAmount) else ""),13f))
+                        paymentRow.addView(paymentDetails,LinearLayout.LayoutParams(0,-2,1f))
+                        val editPayment=Button(this@MainActivity).apply{text="Edit";textSize=11f;minWidth=0;minimumWidth=0;setPadding(8,4,8,4);setOnClickListener{oilSupplierEditEntry(v,false,p.paymentDate,p.amount,"",p.note,p.paymentType,p.rebateAmount){date,amount,_,note,type,rebate->lifecycleScope.launch{withContext(Dispatchers.IO){dao.updateOilSupplierPayment(p.copy(paymentDate=date,amount=amount,note=note,paymentType=type,rebateAmount=rebate))};toast("Payment updated");oilSupplierScreen()}}}}
+                        val deletePayment=Button(this@MainActivity).apply{text="Delete";textSize=11f;minWidth=0;minimumWidth=0;setPadding(8,4,8,4);setTextColor(Color.RED);setOnClickListener{AlertDialog.Builder(this@MainActivity).setMessage("Delete this supplier payment?").setNegativeButton("No",null).setPositiveButton("Yes"){_,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.deleteOilSupplierPayment(p.id)};toast("Payment deleted");oilSupplierScreen()}}.show()}}
+                        paymentRow.addView(editPayment,LinearLayout.LayoutParams(-2,-2).apply{leftMargin=4})
+                        paymentRow.addView(deletePayment,LinearLayout.LayoutParams(-2,-2).apply{leftMargin=4})
+                        c.addView(paymentRow,LinearLayout.LayoutParams(-1,-2))
+                    }
+                }
             }
         }
     }
