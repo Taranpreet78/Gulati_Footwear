@@ -1527,7 +1527,7 @@ class MainActivity : AppCompatActivity() {
                 val linkedSales=if(linkedCustomer==null) emptyList() else withContext(Dispatchers.IO){dao.oilSales(linkedCustomer.id)}
                 val linkedReturns=if(linkedCustomer==null) emptyList() else withContext(Dispatchers.IO){dao.oilReturns(linkedCustomer.id)}
                 val linkedCollections=if(linkedCustomer==null) emptyList() else withContext(Dispatchers.IO){dao.oilCollections(linkedCustomer.id)}
-                val billRebate=payments.filter{it.paymentType=="Bill"}.sumOf{it.rebateAmount}
+                val billRebate=payments.sumOf{it.rebateAmount}
                 val billNet=billPurchase-billPaid+billRebate-linkedSales.filter{it.saleType=="Bill"}.sumOf{it.amount}+linkedReturns.filter{it.returnType=="Bill"}.sumOf{it.amount}+linkedCollections.filter{it.collectionType=="Bill"}.sumOf{it.amount}
                 val cashNet=cashPurchase-cashPaid-linkedSales.filter{it.saleType=="Cash"}.sumOf{it.amount}+linkedReturns.filter{it.returnType=="Cash"}.sumOf{it.amount}+linkedCollections.filter{it.collectionType=="Cash"}.sumOf{it.amount}
                 val c=card();c.addView(label(v.name,18f));if(v.phone.isNotBlank())c.addView(label("Phone: "+v.phone,13f))
@@ -1858,7 +1858,7 @@ class MainActivity : AppCompatActivity() {
             statCard("NET BALANCE WITH PARTY",money(kotlin.math.abs(net)),if(net>=0)"Net payable to party" else "Net receivable from party")
             val split=card()
             split.addView(label("BILL LEDGER\nPurchase: "+money(billPurchase)+" • Sale: "+money(billSales)+" • Return: "+money(billReturns)+"\nPayment to supplier: "+money(billPaid)+" • Collection from party: "+money(billCollections)+"\nNET BILL BALANCE: "+money(kotlin.math.abs(billNet))+" ("+(if(billNet>=0)"Payable" else "Receivable")+")\n\nCASH / WITHOUT BILL LEDGER\nPurchase: "+money(cashPurchase)+" • Sale: "+money(cashSales)+" • Return: "+money(cashReturns)+"\nPayment to supplier: "+money(cashPaid)+" • Collection from party: "+money(cashCollections)+"\nNET CASH BALANCE: "+money(kotlin.math.abs(cashNet))+" ("+(if(cashNet>=0)"Payable" else "Receivable")+")",14f))
-            oilLedgerSummary(bills.map{Triple(it.purchaseDate,Pair(it.purchaseType+" purchase • "+it.billNumber.ifBlank{it.purchaseType},it.amount),true)}+payments.flatMap{p->listOfNotNull(Triple(p.paymentDate,Pair(p.paymentType+" payment made",p.amount),false),if(p.paymentType=="Bill"&&p.rebateAmount>0.0)Triple(p.paymentDate,Pair("Rebate received with payment",p.rebateAmount),true) else null)}+salesToParty.map{Triple(it.saleDate,Pair("Sold items to party • "+it.saleType,it.amount),false)}+returnsFromParty.map{Triple(it.returnDate,Pair(it.returnType+" customer return",it.amount),true)}+collectionsFromParty.map{Triple(it.collectionDate,Pair(it.collectionType+" collection received",it.amount),true)},"Debit (Purchases + Returns + Collections)","Credit (Supplier payments + Sales)")
+            oilLedgerSummary(bills.map{Triple(it.purchaseDate,Pair(it.purchaseType+" purchase • "+it.billNumber.ifBlank{it.purchaseType},it.amount),true)}+payments.flatMap{p->listOfNotNull(Triple(p.paymentDate,Pair(p.paymentType+" payment made",p.amount),false),if(p.rebateAmount>0.0)Triple(p.paymentDate,Pair("Rebate received with payment",p.rebateAmount),true) else null)}+salesToParty.map{Triple(it.saleDate,Pair("Sold items to party • "+it.saleType,it.amount),false)}+returnsFromParty.map{Triple(it.returnDate,Pair(it.returnType+" customer return",it.amount),true)}+collectionsFromParty.map{Triple(it.collectionDate,Pair(it.collectionType+" collection received",it.amount),true)},"Debit (Purchases + Returns + Collections)","Credit (Supplier payments + Sales)")
             fun showPurchaseRecords(records:List<OilPurchase>,heading:String) {
                 body.addView(label(heading,17f))
                 if(records.isEmpty()) body.addView(label("No entries recorded.",13f))
@@ -1919,7 +1919,7 @@ class MainActivity : AppCompatActivity() {
             val billPurchases=partyPurchases.filter{it.purchaseType=="Bill"}.sumOf{it.amount}
             val cashPurchases=partyPurchases.filter{it.purchaseType=="Cash"}.sumOf{it.amount}
             val billSupplierPayments=supplierPayments.filter{it.paymentType=="Bill"}.sumOf{it.amount}
-            val billSupplierRebate=supplierPayments.filter{it.paymentType=="Bill"}.sumOf{it.rebateAmount}
+            val billSupplierRebate=supplierPayments.sumOf{it.rebateAmount}
             val cashSupplierPayments=supplierPayments.filter{it.paymentType=="Cash"}.sumOf{it.amount}
             val billNet=billSales+billSupplierPayments+billSupplierRebate-billPurchases-billReturns-billCollections
             val cashNet=cashSales+cashSupplierPayments-cashPurchases-cashReturns-cashCollections
@@ -1931,7 +1931,7 @@ class MainActivity : AppCompatActivity() {
                 val categoryCollections=collections.filter{it.collectionType==type}
                 body.addView(label(title+" • TOTAL: "+money(categorySales.sumOf{it.amount}),17f))
                 val purchaseEntries=partyPurchases.filter{it.purchaseType==type}.map{Triple(it.purchaseDate,Pair("Purchase from party • "+it.billNumber.ifBlank{if(type=="Bill")"Bill purchase" else "Cash purchase"},it.amount),false)}
-                val paymentEntries=supplierPayments.filter{it.paymentType==type}.flatMap{p->listOfNotNull(Triple(p.paymentDate,Pair("Payment made to party",p.amount),true),if(type=="Bill"&&p.rebateAmount>0.0)Triple(p.paymentDate,Pair("Rebate received with payment",p.rebateAmount),true) else null)}
+                val paymentEntries=supplierPayments.filter{it.paymentType==type}.map{p->Triple(p.paymentDate,Pair("Payment made to party",p.amount),true)}+(if(type=="Bill")supplierPayments.filter{it.rebateAmount>0.0}.map{p->Triple(p.paymentDate,Pair("Rebate received with payment",p.rebateAmount),true)} else emptyList())
                 oilLedgerSummary(categorySales.map{Triple(it.saleDate,Pair("Sale • "+it.billNumber.ifBlank{if(type=="Bill")"Bill" else "Cash / without bill"},it.amount),true)}+categoryReturns.map{Triple(it.returnDate,Pair("Customer return",it.amount),false)}+categoryCollections.map{Triple(it.collectionDate,Pair("Collection received from party",it.amount),false)}+purchaseEntries+paymentEntries,"Debit (Sales + Supplier payments)","Credit (Purchases + Returns + Collections)")
                 categorySales.sortedByDescending{it.saleDate}.forEach{b->
                     val c=card();c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(b.saleDate)),12f))
@@ -1968,7 +1968,7 @@ class MainActivity : AppCompatActivity() {
                         if(purchase.note.isNotBlank()) details.addView(label("Note: "+purchase.note,12f))
                         details.addView(label("Purchase amount: "+money(purchase.amount),14f))
                         row.addView(details,LinearLayout.LayoutParams(0,-2,1f))
-                        val edit=Button(this@MainActivity).apply{text="Edit";textSize=11f;minWidth=0;minimumWidth=0;setPadding(6,4,6,4);setOnClickListener{oilSupplierEditEntry(sameSupplier,true,purchase.purchaseDate,purchase.amount,purchase.billNumber,purchase.note,purchase.purchaseType){date,amount,no,note,newType->lifecycleScope.launch{withContext(Dispatchers.IO){dao.updateOilPurchase(purchase.copy(purchaseDate=date,amount=amount,billNumber=no,note=note,purchaseType=newType))};toast("Purchase updated");oilCustomerLedger(v)}}}}
+                        val edit=Button(this@MainActivity).apply{text="Edit";textSize=11f;minWidth=0;minimumWidth=0;setPadding(6,4,6,4);setOnClickListener{oilSupplierEditEntry(sameSupplier,true,purchase.purchaseDate,purchase.amount,purchase.billNumber,purchase.note,purchase.purchaseType){date,amount,no,note,newType,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.updateOilPurchase(purchase.copy(purchaseDate=date,amount=amount,billNumber=no,note=note,purchaseType=newType))};toast("Purchase updated");oilCustomerLedger(v)}}}}
                         val delete=Button(this@MainActivity).apply{text="Delete";textSize=11f;minWidth=0;minimumWidth=0;setPadding(6,4,6,4);setTextColor(Color.RED);setOnClickListener{AlertDialog.Builder(this@MainActivity).setMessage("Delete this purchase entry?").setNegativeButton("No",null).setPositiveButton("Yes"){_,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.deleteOilPurchase(purchase.id)};toast("Purchase deleted");oilCustomerLedger(v)}}.show()}}
                         row.addView(edit,LinearLayout.LayoutParams(-2,-2).apply{leftMargin=2})
                         row.addView(delete,LinearLayout.LayoutParams(-2,-2).apply{leftMargin=2})
