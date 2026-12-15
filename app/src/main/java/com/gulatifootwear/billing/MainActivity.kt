@@ -1527,7 +1527,8 @@ class MainActivity : AppCompatActivity() {
                 val linkedSales=if(linkedCustomer==null) emptyList() else withContext(Dispatchers.IO){dao.oilSales(linkedCustomer.id)}
                 val linkedReturns=if(linkedCustomer==null) emptyList() else withContext(Dispatchers.IO){dao.oilReturns(linkedCustomer.id)}
                 val linkedCollections=if(linkedCustomer==null) emptyList() else withContext(Dispatchers.IO){dao.oilCollections(linkedCustomer.id)}
-                val billNet=billPurchase-billPaid-linkedSales.filter{it.saleType=="Bill"}.sumOf{it.amount}+linkedReturns.filter{it.returnType=="Bill"}.sumOf{it.amount}+linkedCollections.filter{it.collectionType=="Bill"}.sumOf{it.amount}
+                val billRebate=payments.filter{it.paymentType=="Bill"}.sumOf{it.rebateAmount}
+                val billNet=billPurchase-billPaid+billRebate-linkedSales.filter{it.saleType=="Bill"}.sumOf{it.amount}+linkedReturns.filter{it.returnType=="Bill"}.sumOf{it.amount}+linkedCollections.filter{it.collectionType=="Bill"}.sumOf{it.amount}
                 val cashNet=cashPurchase-cashPaid-linkedSales.filter{it.saleType=="Cash"}.sumOf{it.amount}+linkedReturns.filter{it.returnType=="Cash"}.sumOf{it.amount}+linkedCollections.filter{it.collectionType=="Cash"}.sumOf{it.amount}
                 val c=card();c.addView(label(v.name,18f));if(v.phone.isNotBlank())c.addView(label("Phone: "+v.phone,13f))
                 c.addView(label("Bill purchase: "+money(billPurchase)+"\nCash purchase: "+money(cashPurchase)+"\nBill net balance: "+money(kotlin.math.abs(billNet))+" ("+(if(billNet>=0)"Payable" else "Receivable")+")\nCash net balance: "+money(kotlin.math.abs(cashNet))+" ("+(if(cashNet>=0)"Payable" else "Receivable")+")\nCombined net balance: "+money(kotlin.math.abs(billNet+cashNet))+" ("+(if(billNet+cashNet>=0)"Payable" else "Receivable")+")",14f))
@@ -1552,11 +1553,12 @@ class MainActivity : AppCompatActivity() {
         panel.addView(Button(this).apply{text="Select date";setOnClickListener{DatePickerDialog(this@MainActivity,{_,y,mo,day->selected=Calendar.getInstance().apply{set(y,mo,day,0,0,0);set(Calendar.MILLISECOND,0)};dateText.text="Date: "+fmt.format(selected.time)},selected.get(Calendar.YEAR),selected.get(Calendar.MONTH),selected.get(Calendar.DAY_OF_MONTH)).show()}})
         panel.addView(dateText);panel.addView(label(if(bill)"Purchase type" else "Payment type"));panel.addView(category)
         val amount=field(if(bill)"Purchase amount before GST (₹)" else "Payment amount (₹)","",InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val rebate=field("Rebate amount (₹)","0",InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         val gst=field("GST percentage (%)","0",InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         val gstPreview=label("",14f)
         val number=field("Bill / invoice number (optional)");val note=field("Note (optional)")
         panel.addView(amount)
-        if(bill){panel.addView(gst);panel.addView(gstPreview);panel.addView(number)}
+        if(bill){panel.addView(gst);panel.addView(gstPreview);panel.addView(number)} else panel.addView(rebate)
         panel.addView(note)
         fun refreshPurchaseGst(){
             val showGst=bill && category.selectedItemPosition==0
@@ -1584,10 +1586,12 @@ class MainActivity : AppCompatActivity() {
             val rate=if(bill && type=="Bill")gst.text.toString().toDoubleOrNull()?:0.0 else 0.0
             if(rate<0||rate>100){gst.error="Enter GST between 0 and 100";return@setOnClickListener}
             val finalAmount=if(bill && type=="Bill")base+(base*rate/100.0) else base
+            val rebateValue=if(!bill)rebate.text.toString().toDoubleOrNull()?:0.0 else 0.0
+            if(rebateValue<0){rebate.error="Enter a valid rebate amount";return@setOnClickListener}
             dlg.dismiss()
             lifecycleScope.launch{withContext(Dispatchers.IO){
                 if(bill)dao.addOilPurchase(OilPurchase(supplierId=v.id,purchaseDate=selected.timeInMillis,amount=finalAmount,billNumber=number.text.toString().trim(),note=note.text.toString().trim(),purchaseType=type))
-                else dao.addOilSupplierPayment(OilSupplierPayment(supplierId=v.id,paymentDate=selected.timeInMillis,amount=finalAmount,note=note.text.toString().trim(),paymentType=type))
+                else dao.addOilSupplierPayment(OilSupplierPayment(supplierId=v.id,paymentDate=selected.timeInMillis,amount=finalAmount,note=note.text.toString().trim(),paymentType=type,rebateAmount=rebateValue))
             };toast(if(bill)"$type purchase saved. Final amount: "+money(finalAmount) else "$type payment recorded");oilSupplierScreen()}
         }}
         dlg.show()
@@ -1775,7 +1779,7 @@ class MainActivity : AppCompatActivity() {
         totals.addView(label("Closing balance: "+money(kotlin.math.abs(running))+(if(running>0.009)" Dr" else if(running < -0.009)" Cr" else ""),16f))
     }
 
-    private fun oilSupplierEditEntry(v:OilSupplier,bill:Boolean,oldDate:Long,oldAmount:Double,oldNo:String,oldNote:String,oldType:String,onSave:(Long,Double,String,String,String)->Unit) {
+    private fun oilSupplierEditEntry(v:OilSupplier,bill:Boolean,oldDate:Long,oldAmount:Double,oldNo:String,oldNote:String,oldType:String,oldRebate:Double=0.0,onSave:(Long,Double,String,String,String,Double)->Unit) {
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(20,8,20,4)}
         val category=Spinner(this)
         category.adapter=ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,if(bill) listOf("Bill purchase","Cash purchase") else listOf("Bill payment","Cash payment"))
@@ -1789,7 +1793,9 @@ class MainActivity : AppCompatActivity() {
         val gst=field("GST percentage (%)","0",InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         val gstPreview=label("",14f)
         val number=field("Bill / invoice number",oldNo);val note=field("Note",oldNote)
+        val rebate=field("Rebate amount (₹)",if(oldRebate>0.0)oldRebate.toString() else "0",InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
         panel.addView(amount)
+        if(!bill)panel.addView(rebate)
         if(bill){panel.addView(gst);panel.addView(gstPreview);panel.addView(number)}
         panel.addView(note)
         fun refreshPurchaseGst(){
@@ -1818,7 +1824,9 @@ class MainActivity : AppCompatActivity() {
             val rate=if(bill && type=="Bill")gst.text.toString().toDoubleOrNull()?:0.0 else 0.0
             if(rate<0||rate>100){gst.error="Enter GST between 0 and 100";return@setOnClickListener}
             val finalAmount=if(bill && type=="Bill")base+(base*rate/100.0) else base
-            onSave(selected.timeInMillis,finalAmount,number.text.toString().trim(),note.text.toString().trim(),type)
+            val rebateValue=if(!bill)rebate.text.toString().toDoubleOrNull()?:0.0 else 0.0
+            if(rebateValue<0){rebate.error="Enter a valid rebate amount";return@setOnClickListener}
+            onSave(selected.timeInMillis,finalAmount,number.text.toString().trim(),note.text.toString().trim(),type,rebateValue)
             dlg.dismiss()
         }}
         dlg.show()
@@ -1843,13 +1851,14 @@ class MainActivity : AppCompatActivity() {
             val cashReturns=returnsFromParty.filter{it.returnType=="Cash"}.sumOf{it.amount}
             val billCollections=collectionsFromParty.filter{it.collectionType=="Bill"}.sumOf{it.amount}
             val cashCollections=collectionsFromParty.filter{it.collectionType=="Cash"}.sumOf{it.amount}
-            val billNet=billPurchase-billPaid-billSales+billReturns+billCollections
+            val billRebate=payments.filter{it.paymentType=="Bill"}.sumOf{it.rebateAmount}
+            val billNet=billPurchase-billPaid+billRebate-billSales+billReturns+billCollections
             val cashNet=cashPurchase-cashPaid-cashSales+cashReturns+cashCollections
             val net=billNet+cashNet
             statCard("NET BALANCE WITH PARTY",money(kotlin.math.abs(net)),if(net>=0)"Net payable to party" else "Net receivable from party")
             val split=card()
             split.addView(label("BILL LEDGER\nPurchase: "+money(billPurchase)+" • Sale: "+money(billSales)+" • Return: "+money(billReturns)+"\nPayment to supplier: "+money(billPaid)+" • Collection from party: "+money(billCollections)+"\nNET BILL BALANCE: "+money(kotlin.math.abs(billNet))+" ("+(if(billNet>=0)"Payable" else "Receivable")+")\n\nCASH / WITHOUT BILL LEDGER\nPurchase: "+money(cashPurchase)+" • Sale: "+money(cashSales)+" • Return: "+money(cashReturns)+"\nPayment to supplier: "+money(cashPaid)+" • Collection from party: "+money(cashCollections)+"\nNET CASH BALANCE: "+money(kotlin.math.abs(cashNet))+" ("+(if(cashNet>=0)"Payable" else "Receivable")+")",14f))
-            oilLedgerSummary(bills.map{Triple(it.purchaseDate,Pair(it.purchaseType+" purchase • "+it.billNumber.ifBlank{it.purchaseType},it.amount),true)}+payments.map{Triple(it.paymentDate,Pair(it.paymentType+" payment made",it.amount),false)}+salesToParty.map{Triple(it.saleDate,Pair("Sold items to party • "+it.saleType,it.amount),false)}+returnsFromParty.map{Triple(it.returnDate,Pair(it.returnType+" customer return",it.amount),true)}+collectionsFromParty.map{Triple(it.collectionDate,Pair(it.collectionType+" collection received",it.amount),true)},"Debit (Purchases + Returns + Collections)","Credit (Supplier payments + Sales)")
+            oilLedgerSummary(bills.map{Triple(it.purchaseDate,Pair(it.purchaseType+" purchase • "+it.billNumber.ifBlank{it.purchaseType},it.amount),true)}+payments.flatMap{p->listOfNotNull(Triple(p.paymentDate,Pair(p.paymentType+" payment made",p.amount),false),if(p.paymentType=="Bill"&&p.rebateAmount>0.0)Triple(p.paymentDate,Pair("Rebate received with payment",p.rebateAmount),true) else null)}+salesToParty.map{Triple(it.saleDate,Pair("Sold items to party • "+it.saleType,it.amount),false)}+returnsFromParty.map{Triple(it.returnDate,Pair(it.returnType+" customer return",it.amount),true)}+collectionsFromParty.map{Triple(it.collectionDate,Pair(it.collectionType+" collection received",it.amount),true)},"Debit (Purchases + Returns + Collections)","Credit (Supplier payments + Sales)")
             fun showPurchaseRecords(records:List<OilPurchase>,heading:String) {
                 body.addView(label(heading,17f))
                 if(records.isEmpty()) body.addView(label("No entries recorded.",13f))
@@ -1863,7 +1872,7 @@ class MainActivity : AppCompatActivity() {
                     if(b.note.isNotBlank()) details.addView(label("Note: "+b.note,13f))
                     details.addView(label("Amount: "+money(b.amount),14f))
                     row.addView(details,LinearLayout.LayoutParams(0,-2,1f))
-                    val edit=Button(this@MainActivity).apply{text="Edit";textSize=11f;minWidth=0;minimumWidth=0;setPadding(8,4,8,4);setOnClickListener{oilSupplierEditEntry(v,true,b.purchaseDate,b.amount,b.billNumber,b.note,b.purchaseType){date,amount,no,note,type->lifecycleScope.launch{withContext(Dispatchers.IO){dao.updateOilPurchase(b.copy(purchaseDate=date,amount=amount,billNumber=no,note=note,purchaseType=type))};oilSupplierLedger(v)}}}}
+                    val edit=Button(this@MainActivity).apply{text="Edit";textSize=11f;minWidth=0;minimumWidth=0;setPadding(8,4,8,4);setOnClickListener{oilSupplierEditEntry(v,true,b.purchaseDate,b.amount,b.billNumber,b.note,b.purchaseType){date,amount,no,note,type,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.updateOilPurchase(b.copy(purchaseDate=date,amount=amount,billNumber=no,note=note,purchaseType=type))};oilSupplierLedger(v)}}}}
                     val delete=Button(this@MainActivity).apply{text="Delete";textSize=11f;minWidth=0;minimumWidth=0;setPadding(8,4,8,4);setTextColor(Color.RED);setOnClickListener{AlertDialog.Builder(this@MainActivity).setMessage("Delete this purchase entry?").setNegativeButton("No",null).setPositiveButton("Yes"){_,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.deleteOilPurchase(b.id)};oilSupplierLedger(v)}}.show()}}
                     row.addView(edit,LinearLayout.LayoutParams(-2,-2).apply{leftMargin=4})
                     row.addView(delete,LinearLayout.LayoutParams(-2,-2).apply{leftMargin=4})
@@ -1878,9 +1887,9 @@ class MainActivity : AppCompatActivity() {
                 val row=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
                 val details=LinearLayout(this@MainActivity).apply{orientation=LinearLayout.VERTICAL}
                 details.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(p.paymentDate)),12f))
-                details.addView(label(p.paymentType+" payment made: "+money(p.amount),14f))
+                details.addView(label(p.paymentType+" payment made: "+money(p.amount)+(if(p.rebateAmount>0.0)" • Rebate: "+money(p.rebateAmount) else ""),14f))
                 row.addView(details,LinearLayout.LayoutParams(0,-2,1f))
-                val edit=Button(this@MainActivity).apply{text="Edit";textSize=11f;minWidth=0;minimumWidth=0;setPadding(8,4,8,4);setOnClickListener{oilSupplierEditEntry(v,false,p.paymentDate,p.amount,"",p.note,p.paymentType){date,amount,_,note,type->lifecycleScope.launch{withContext(Dispatchers.IO){dao.updateOilSupplierPayment(p.copy(paymentDate=date,amount=amount,note=note,paymentType=type))};oilSupplierLedger(v)}}}}
+                val edit=Button(this@MainActivity).apply{text="Edit";textSize=11f;minWidth=0;minimumWidth=0;setPadding(8,4,8,4);setOnClickListener{oilSupplierEditEntry(v,false,p.paymentDate,p.amount,"",p.note,p.paymentType,p.rebateAmount){date,amount,_,note,type,rebate->lifecycleScope.launch{withContext(Dispatchers.IO){dao.updateOilSupplierPayment(p.copy(paymentDate=date,amount=amount,note=note,paymentType=type,rebateAmount=rebate))};oilSupplierLedger(v)}}}}
                 val delete=Button(this@MainActivity).apply{text="Delete";textSize=11f;minWidth=0;minimumWidth=0;setPadding(8,4,8,4);setTextColor(Color.RED);setOnClickListener{AlertDialog.Builder(this@MainActivity).setMessage("Delete this payment?").setNegativeButton("No",null).setPositiveButton("Yes"){_,_->lifecycleScope.launch{withContext(Dispatchers.IO){dao.deleteOilSupplierPayment(p.id)};oilSupplierLedger(v)}}.show()}}
                 row.addView(edit,LinearLayout.LayoutParams(-2,-2).apply{leftMargin=4})
                 row.addView(delete,LinearLayout.LayoutParams(-2,-2).apply{leftMargin=4})
@@ -1910,8 +1919,9 @@ class MainActivity : AppCompatActivity() {
             val billPurchases=partyPurchases.filter{it.purchaseType=="Bill"}.sumOf{it.amount}
             val cashPurchases=partyPurchases.filter{it.purchaseType=="Cash"}.sumOf{it.amount}
             val billSupplierPayments=supplierPayments.filter{it.paymentType=="Bill"}.sumOf{it.amount}
+            val billSupplierRebate=supplierPayments.filter{it.paymentType=="Bill"}.sumOf{it.rebateAmount}
             val cashSupplierPayments=supplierPayments.filter{it.paymentType=="Cash"}.sumOf{it.amount}
-            val billNet=billSales+billSupplierPayments-billPurchases-billReturns-billCollections
+            val billNet=billSales+billSupplierPayments+billSupplierRebate-billPurchases-billReturns-billCollections
             val cashNet=cashSales+cashSupplierPayments-cashPurchases-cashReturns-cashCollections
             val combinedNet=billNet+cashNet
             statCard(if(sameSupplier==null)"BALANCE TO COLLECT" else if(combinedNet>=0)"NET RECEIVABLE" else "NET PAYABLE",money(kotlin.math.abs(if(sameSupplier==null)total-returned-received else combinedNet)),"Sales "+money(total)+" • Purchases "+money(partyPurchases.sumOf{it.amount})+" • Returns "+money(returned)+" • Customer collections "+money(received))
@@ -1921,7 +1931,7 @@ class MainActivity : AppCompatActivity() {
                 val categoryCollections=collections.filter{it.collectionType==type}
                 body.addView(label(title+" • TOTAL: "+money(categorySales.sumOf{it.amount}),17f))
                 val purchaseEntries=partyPurchases.filter{it.purchaseType==type}.map{Triple(it.purchaseDate,Pair("Purchase from party • "+it.billNumber.ifBlank{if(type=="Bill")"Bill purchase" else "Cash purchase"},it.amount),false)}
-                val paymentEntries=supplierPayments.filter{it.paymentType==type}.map{Triple(it.paymentDate,Pair("Payment made to party",it.amount),true)}
+                val paymentEntries=supplierPayments.filter{it.paymentType==type}.flatMap{p->listOfNotNull(Triple(p.paymentDate,Pair("Payment made to party",p.amount),true),if(type=="Bill"&&p.rebateAmount>0.0)Triple(p.paymentDate,Pair("Rebate received with payment",p.rebateAmount),true) else null)}
                 oilLedgerSummary(categorySales.map{Triple(it.saleDate,Pair("Sale • "+it.billNumber.ifBlank{if(type=="Bill")"Bill" else "Cash / without bill"},it.amount),true)}+categoryReturns.map{Triple(it.returnDate,Pair("Customer return",it.amount),false)}+categoryCollections.map{Triple(it.collectionDate,Pair("Collection received from party",it.amount),false)}+purchaseEntries+paymentEntries,"Debit (Sales + Supplier payments)","Credit (Purchases + Returns + Collections)")
                 categorySales.sortedByDescending{it.saleDate}.forEach{b->
                     val c=card();c.addView(label(SimpleDateFormat("dd MMM yyyy",Locale.getDefault()).format(Date(b.saleDate)),12f))
@@ -2341,7 +2351,7 @@ class MainActivity : AppCompatActivity() {
                         val oilReturns=oilCustomers.flatMap{dao.oilReturns(it.id)}
                         json.put("oilSuppliers",JSONArray().apply{oilSuppliers.forEach{put(JSONObject().put("id",it.id).put("name",it.name).put("phone",it.phone).put("note",it.note))}})
                         json.put("oilPurchases",JSONArray().apply{oilPurchases.forEach{put(JSONObject().put("id",it.id).put("supplierId",it.supplierId).put("purchaseDate",it.purchaseDate).put("amount",it.amount).put("billNumber",it.billNumber).put("note",it.note).put("purchaseType",it.purchaseType))}})
-                        json.put("oilSupplierPayments",JSONArray().apply{oilSupplierPayments.forEach{put(JSONObject().put("id",it.id).put("supplierId",it.supplierId).put("paymentDate",it.paymentDate).put("amount",it.amount).put("note",it.note).put("paymentType",it.paymentType))}})
+                        json.put("oilSupplierPayments",JSONArray().apply{oilSupplierPayments.forEach{put(JSONObject().put("id",it.id).put("supplierId",it.supplierId).put("paymentDate",it.paymentDate).put("amount",it.amount).put("note",it.note).put("paymentType",it.paymentType).put("rebateAmount",it.rebateAmount))}})
                         json.put("oilCustomers",JSONArray().apply{oilCustomers.forEach{put(JSONObject().put("id",it.id).put("name",it.name).put("phone",it.phone).put("note",it.note))}})
                         json.put("oilSales",JSONArray().apply{oilSales.forEach{put(JSONObject().put("id",it.id).put("customerId",it.customerId).put("saleDate",it.saleDate).put("amount",it.amount).put("billNumber",it.billNumber).put("note",it.note).put("saleType",it.saleType))}})
                         json.put("oilCollections",JSONArray().apply{oilCollections.forEach{put(JSONObject().put("id",it.id).put("customerId",it.customerId).put("collectionDate",it.collectionDate).put("amount",it.amount).put("note",it.note).put("collectionType",it.collectionType))}})
@@ -2577,7 +2587,7 @@ class MainActivity : AppCompatActivity() {
                                     for(i in 0 until oilPurchaseArray.length()){val x=oilPurchaseArray.getJSONObject(i);oilPurchases.add(OilPurchase(id=x.getLong("id"),supplierId=x.getLong("supplierId"),purchaseDate=x.getLong("purchaseDate"),amount=x.optDouble("amount",0.0),billNumber=x.optString("billNumber",""),note=x.optString("note",""),purchaseType=x.optString("purchaseType","Bill")))}
                                     val oilSupplierPayments=ArrayList<OilSupplierPayment>()
                                     val oilSupplierPaymentArray=json.optJSONArray("oilSupplierPayments") ?: JSONArray()
-                                    for(i in 0 until oilSupplierPaymentArray.length()){val x=oilSupplierPaymentArray.getJSONObject(i);oilSupplierPayments.add(OilSupplierPayment(id=x.getLong("id"),supplierId=x.getLong("supplierId"),paymentDate=x.getLong("paymentDate"),amount=x.optDouble("amount",0.0),note=x.optString("note",""),paymentType=x.optString("paymentType","Bill")))}
+                                    for(i in 0 until oilSupplierPaymentArray.length()){val x=oilSupplierPaymentArray.getJSONObject(i);oilSupplierPayments.add(OilSupplierPayment(id=x.getLong("id"),supplierId=x.getLong("supplierId"),paymentDate=x.getLong("paymentDate"),amount=x.optDouble("amount",0.0),note=x.optString("note",""),paymentType=x.optString("paymentType","Bill"),rebateAmount=x.optDouble("rebateAmount",0.0)))}
                                     val oilCustomers=ArrayList<OilCustomer>()
                                     val oilCustomerArray=json.optJSONArray("oilCustomers") ?: JSONArray()
                                     for(i in 0 until oilCustomerArray.length()){val x=oilCustomerArray.getJSONObject(i);oilCustomers.add(OilCustomer(id=x.getLong("id"),name=x.getString("name"),phone=x.optString("phone",""),note=x.optString("note","")))}
