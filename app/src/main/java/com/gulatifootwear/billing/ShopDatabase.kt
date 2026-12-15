@@ -85,7 +85,7 @@ data class OilSupplier(@PrimaryKey(autoGenerate = true) val id: Long = 0, val na
 @Entity(tableName = "oil_purchases", indices = [Index("supplierId"), Index("purchaseDate")])
 data class OilPurchase(@PrimaryKey(autoGenerate = true) val id: Long = 0, val supplierId: Long, val purchaseDate: Long, val amount: Double, val billNumber: String = "", val note: String = "", val purchaseType: String = "Bill")
 @Entity(tableName = "oil_supplier_payments", indices = [Index("supplierId"), Index("paymentDate")])
-data class OilSupplierPayment(@PrimaryKey(autoGenerate = true) val id: Long = 0, val supplierId: Long, val paymentDate: Long, val amount: Double, val note: String = "", val paymentType: String = "Bill")
+data class OilSupplierPayment(@PrimaryKey(autoGenerate = true) val id: Long = 0, val supplierId: Long, val paymentDate: Long, val amount: Double, val note: String = "", val paymentType: String = "Bill", @ColumnInfo(defaultValue = "0.0") val rebateAmount: Double = 0.0)
 @Entity(tableName = "oil_customers")
 data class OilCustomer(@PrimaryKey(autoGenerate = true) val id: Long = 0, val name: String, val phone: String = "", val note: String = "")
 @Entity(tableName = "oil_sales", indices = [Index("customerId"), Index("saleDate")])
@@ -393,7 +393,7 @@ interface ShopDao {
     }
 }
 
-@Database(entities = [Product::class, Invoice::class, InvoiceItem::class, ShopExpense::class, Wholesaler::class, WholesalerPurchase::class, WholesalerPayment::class, HosieryFactory::class, HosieryFactoryBill::class, HosieryFactoryPayment::class, HosieryBuyer::class, HosierySale::class, HosieryCollection::class, RentalRoom::class, RoomTenant::class, RentPayment::class, RentalElectricityBill::class, RentalElectricityPayment::class, OilSupplier::class, OilPurchase::class, OilSupplierPayment::class, OilCustomer::class, OilSale::class, OilCollection::class, OilReturn::class], version = 14, exportSchema = false)
+@Database(entities = [Product::class, Invoice::class, InvoiceItem::class, ShopExpense::class, Wholesaler::class, WholesalerPurchase::class, WholesalerPayment::class, HosieryFactory::class, HosieryFactoryBill::class, HosieryFactoryPayment::class, HosieryBuyer::class, HosierySale::class, HosieryCollection::class, RentalRoom::class, RoomTenant::class, RentPayment::class, RentalElectricityBill::class, RentalElectricityPayment::class, OilSupplier::class, OilPurchase::class, OilSupplierPayment::class, OilCustomer::class, OilSale::class, OilCollection::class, OilReturn::class], version = 15, exportSchema = false)
 abstract class ShopDatabase : RoomDatabase() {
     abstract fun dao(): ShopDao
 
@@ -457,6 +457,11 @@ abstract class ShopDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE oil_supplier_payments ADD COLUMN rebateAmount REAL NOT NULL DEFAULT 0.0")
+            }
+        }
         private val MIGRATION_13_14 = object : Migration(13, 14) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS oil_returns (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, customerId INTEGER NOT NULL, returnDate INTEGER NOT NULL, amount REAL NOT NULL, billNumber TEXT NOT NULL, note TEXT NOT NULL, returnType TEXT NOT NULL)")
@@ -529,7 +534,7 @@ abstract class ShopDatabase : RoomDatabase() {
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext, ShopDatabase::class.java, "gulati_footwear.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15).build().also { INSTANCE = it }
             }
     }
 }
